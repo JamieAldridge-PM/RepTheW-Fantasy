@@ -1,13 +1,30 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { playersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { playersTable, gamesTable } from "@workspace/db";
+import { eq, or } from "drizzle-orm";
 
 const router: IRouter = Router();
 
 router.get("/players", async (req, res): Promise<void> => {
   try {
-    const { position, team } = req.query;
+    const { position, team, gameId } = req.query;
+
+    let allowedTeams: Set<string> | null = null;
+
+    if (gameId) {
+      const gid = parseInt(gameId as string);
+      if (isNaN(gid)) {
+        res.status(400).json({ error: "gameId must be a number" });
+        return;
+      }
+      const games = await db
+        .select()
+        .from(gamesTable)
+        .where(eq(gamesTable.id, gid));
+      if (games.length > 0) {
+        allowedTeams = new Set([games[0].homeTeam, games[0].awayTeam]);
+      }
+    }
 
     const players = await db
       .select()
@@ -15,6 +32,9 @@ router.get("/players", async (req, res): Promise<void> => {
       .where(eq(playersTable.isActive, true));
 
     let filtered = players;
+    if (allowedTeams !== null) {
+      filtered = filtered.filter((p) => allowedTeams!.has(p.team));
+    }
     if (position && typeof position === "string") {
       filtered = filtered.filter((p) => p.position === position);
     }

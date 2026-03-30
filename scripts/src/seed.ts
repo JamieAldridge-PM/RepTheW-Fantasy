@@ -3,6 +3,9 @@ import {
   playersTable,
   gamesTable,
   slatesTable,
+  lineupPicksTable,
+  lineupsTable,
+  playerStatLinesTable,
 } from "@workspace/db";
 
 // WNBA 2025 Teams and Rosters (representative players)
@@ -179,9 +182,17 @@ const wnbaRosters: { name: string; team: string; position: string }[] = [
 async function seed() {
   console.log("🌱 Seeding WNBA database...");
 
+  // Truncate in FK-safe order (dependents first)
+  console.log("Clearing existing data in FK-safe order...");
+  await db.delete(lineupPicksTable);
+  await db.delete(playerStatLinesTable);
+  await db.delete(lineupsTable);
+  await db.delete(slatesTable);
+  await db.delete(gamesTable);
+  await db.delete(playersTable);
+
   // Insert players
   console.log(`Inserting ${wnbaRosters.length} players...`);
-  await db.delete(playersTable);
   const players = await db.insert(playersTable).values(wnbaRosters).returning();
   console.log(`✅ Inserted ${players.length} players`);
 
@@ -201,9 +212,6 @@ async function seed() {
 
   const tipOffTomorrow2 = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   tipOffTomorrow2.setHours(21, 0, 0, 0); // 9pm tomorrow
-
-  await db.delete(gamesTable);
-  await db.delete(slatesTable);
 
   const todayGames = await db
     .insert(gamesTable)
