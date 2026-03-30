@@ -8,6 +8,7 @@ import {
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
+import { computeFantasyScore } from "../lib/scoring";
 
 const router: IRouter = Router();
 
@@ -26,30 +27,139 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-function computeFantasyScore(stats: {
-  pts: number;
-  reb: number;
-  ast: number;
-  stl: number;
-  blk: number;
-  tov: number;
-}): number {
-  const { pts, reb, ast, stl, blk, tov } = stats;
-  let score =
-    pts * 1.0 +
-    reb * 1.2 +
-    ast * 1.5 +
-    stl * 2.0 +
-    blk * 2.0 +
-    tov * -1.0;
+type StatLineInput = {
+  playerId: number;
+  pts?: number;
+  reb?: number;
+  ast?: number;
+  stl?: number;
+  blk?: number;
+  tov?: number;
+};
 
-  const doubleDoubles = [pts >= 10, reb >= 10, ast >= 10].filter(Boolean).length;
-  if (doubleDoubles >= 2) {
-    score += 3;
+async function upsertStatLines(gameId: number, statLines: StatLineInput[]) {
+  let statLinesWritten = 0;
+
+  for (const statLine of statLines) {
+    const { playerId, pts, reb, ast, stl, blk, tov } = statLine;
+    const stats = {
+      pts: pts ?? 0,
+      reb: reb ?? 0,
+      ast: ast ?? 0,
+      stl: stl ?? 0,
+      blk: blk ?? 0,
+      tov: tov ?? 0,
+    };
+    const fantasyScore = computeFantasyScore(stats);
+
+    await db
+      .insert(playerStatLinesTable)
+      .values({
+        playerId,
+        gameId,
+        ...stats,
+        fantasyScore: fantasyScore.toString(),
+      })
+      .onConflictDoNothing();
+
+    const existing = await db
+      .select({ id: playerStatLinesTable.id })
+      .from(playerStatLinesTable)
+      .where(
+        and(
+          eq(playerStatLinesTable.playerId, playerId),
+          eq(playerStatLinesTable.gameId, gameId)
+        )
+      );
+
+    if (existing.length > 0) {
+      await db
+        .update(playerStatLinesTable)
+        .set({ ...stats, fantasyScore: fantasyScore.toString() })
+        .where(
+          and(
+            eq(playerStatLinesTable.playerId, playerId),
+            eq(playerStatLinesTable.gameId, gameId)
+          )
+        );
+    }
+
+    await db
+      .update(lineupPicksTable)
+      .set({ fantasyScore: fantasyScore.toString() })
+      .where(
+        and(
+          eq(lineupPicksTable.playerId, playerId),
+          eq(lineupPicksTable.gameId, gameId)
+        )
+      );
+
+    statLinesWritten++;
   }
 
-  return Math.round(score * 100) / 100;
+  const affectedPicks = await db
+    .select({ lineupId: lineupPicksTable.lineupId })
+    .from(lineupPicksTable)
+    .where(eq(lineupPicksTable.gameId, gameId));
+
+  const lineupIds = [...new Set(affectedPicks.map((p) => p.lineupId))];
+  let lineupsUpdated = 0;
+
+  for (const lineupId of lineupIds) {
+    const picks = await db
+      .select({ fantasyScore: lineupPicksTable.fantasyScore })
+      .from(lineupPicksTable)
+      .where(eq(lineupPicksTable.lineupId, lineupId));
+
+    const total = picks.reduce((sum, pick) => {
+      return sum + (parseFloat(pick.fantasyScore ?? "0") || 0);
+    }, 0);
+
+    await db
+      .update(lineupsTable)
+      .set({ totalScore: total.toString() })
+      .where(eq(lineupsTable.id, lineupId));
+
+    lineupsUpdated++;
+  }
+
+  return { statLinesWritten, lineupsUpdated };
 }
+
+router.post("/admin/update-stats", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const { gameId, statLines } = req.body;
+
+    if (!gameId || !statLines || !Array.isArray(statLines)) {
+      res.status(400).json({ error: "gameId and statLines are required" });
+      return;
+    }
+
+    const games = await db
+      .select()
+      .from(gamesTable)
+      .where(eq(gamesTable.id, gameId));
+
+    if (games.length === 0) {
+      res.status(404).json({ error: "Game not found" });
+      return;
+    }
+
+    if (games[0].status === "scheduled") {
+      await db
+        .update(gamesTable)
+        .set({ status: "live" })
+        .where(eq(gamesTable.id, gameId));
+    }
+
+    const { statLinesWritten, lineupsUpdated } = await upsertStatLines(gameId, statLines);
+
+    res.json({ gameId, statLinesWritten, lineupsUpdated, status: "live" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to update stats");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 router.post("/admin/finalize-game", requireAdmin, async (req, res): Promise<void> => {
   try {
@@ -65,72 +175,7 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res): Promise<void
       .set({ status: "final" })
       .where(eq(gamesTable.id, gameId));
 
-    let statLinesWritten = 0;
-
-    for (const statLine of statLines) {
-      const { playerId, pts, reb, ast, stl, blk, tov } = statLine;
-      const fantasyScore = computeFantasyScore({
-        pts: pts ?? 0,
-        reb: reb ?? 0,
-        ast: ast ?? 0,
-        stl: stl ?? 0,
-        blk: blk ?? 0,
-        tov: tov ?? 0,
-      });
-
-      await db
-        .insert(playerStatLinesTable)
-        .values({
-          playerId,
-          gameId,
-          pts: pts ?? 0,
-          reb: reb ?? 0,
-          ast: ast ?? 0,
-          stl: stl ?? 0,
-          blk: blk ?? 0,
-          tov: tov ?? 0,
-          fantasyScore: fantasyScore.toString(),
-        })
-        .onConflictDoNothing();
-
-      await db
-        .update(lineupPicksTable)
-        .set({ fantasyScore: fantasyScore.toString() })
-        .where(
-          and(
-            eq(lineupPicksTable.playerId, playerId),
-            eq(lineupPicksTable.gameId, gameId)
-          )
-        );
-
-      statLinesWritten++;
-    }
-
-    const affectedPicks = await db
-      .select({ lineupId: lineupPicksTable.lineupId })
-      .from(lineupPicksTable)
-      .where(eq(lineupPicksTable.gameId, gameId));
-
-    const lineupIds = [...new Set(affectedPicks.map((p) => p.lineupId))];
-    let lineupsUpdated = 0;
-
-    for (const lineupId of lineupIds) {
-      const picks = await db
-        .select({ fantasyScore: lineupPicksTable.fantasyScore })
-        .from(lineupPicksTable)
-        .where(eq(lineupPicksTable.lineupId, lineupId));
-
-      const total = picks.reduce((sum, pick) => {
-        return sum + (parseFloat(pick.fantasyScore ?? "0") || 0);
-      }, 0);
-
-      await db
-        .update(lineupsTable)
-        .set({ totalScore: total.toString() })
-        .where(eq(lineupsTable.id, lineupId));
-
-      lineupsUpdated++;
-    }
+    const { statLinesWritten, lineupsUpdated } = await upsertStatLines(gameId, statLines);
 
     res.json({ gameId, statLinesWritten, lineupsUpdated });
   } catch (err) {

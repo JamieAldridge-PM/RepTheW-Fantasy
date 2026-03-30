@@ -167,6 +167,18 @@ export interface StatLineInput {
   tov: number;
 }
 
+export interface UpdateStatsRequest {
+  gameId: number;
+  statLines: StatLineInput[];
+}
+
+export interface UpdateStatsResponse {
+  gameId: number;
+  statLinesWritten: number;
+  lineupsUpdated: number;
+  status: string;
+}
+
 export interface FinalizeGameRequest {
   gameId: number;
   statLines: StatLineInput[];

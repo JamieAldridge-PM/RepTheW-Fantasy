@@ -642,6 +642,33 @@ paths:
               schema:
                 $ref: "#/components/schemas/LeagueWithMembers"
 
+  /admin/update-stats:
+    post:
+      operationId: updateStats
+      tags: [admin]
+      summary: Push interim stat lines during a live game
+      description: Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.
+      parameters:
+        - name: X-Admin-Secret
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Admin authorization secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStatsRequest"
+      responses:
+        "200":
+          description: Stats updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateStatsResponse"
+
   /admin/finalize-game:
     post:
       operationId: finalizeGame
@@ -1032,6 +1059,36 @@ components:
           type: integer
       required:
         - userId
+
+    UpdateStatsRequest:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        statLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatLineInput"
+      required:
+        - gameId
+        - statLines
+
+    UpdateStatsResponse:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        statLinesWritten:
+          type: integer
+        lineupsUpdated:
+          type: integer
+        status:
+          type: string
+      required:
+        - gameId
+        - statLinesWritten
+        - lineupsUpdated
+        - status
 
     FinalizeGameRequest:
       type: object

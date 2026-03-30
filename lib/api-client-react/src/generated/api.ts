@@ -45,6 +45,8 @@ import type {
   UpdateGameRequest,
   UpdatePlayerRequest,
   UpdateSlateRequest,
+  UpdateStatsRequest,
+  UpdateStatsResponse,
   User,
 } from "./api.schemas";
 
@@ -2390,6 +2392,93 @@ export function useGetLeague<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.
+ * @summary Push interim stat lines during a live game
+ */
+export const getUpdateStatsUrl = () => {
+  return `/api/admin/update-stats`;
+};
+
+export const updateStats = async (
+  updateStatsRequest: UpdateStatsRequest,
+  options?: RequestInit,
+): Promise<UpdateStatsResponse> => {
+  return customFetch<UpdateStatsResponse>(getUpdateStatsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateStatsRequest),
+  });
+};
+
+export const getUpdateStatsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateStats>>,
+    TError,
+    { data: BodyType<UpdateStatsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateStats>>,
+  TError,
+  { data: BodyType<UpdateStatsRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateStats"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateStats>>,
+    { data: BodyType<UpdateStatsRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateStats(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateStatsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateStats>>
+>;
+export type UpdateStatsMutationBody = BodyType<UpdateStatsRequest>;
+export type UpdateStatsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Push interim stat lines during a live game
+ */
+export const useUpdateStats = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateStats>>,
+    TError,
+    { data: BodyType<UpdateStatsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateStats>>,
+  TError,
+  { data: BodyType<UpdateStatsRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateStatsMutationOptions(options));
+};
 
 /**
  * Requires X-Admin-Secret header matching server ADMIN_SECRET env var.

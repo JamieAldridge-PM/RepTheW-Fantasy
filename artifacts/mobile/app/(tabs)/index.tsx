@@ -146,6 +146,12 @@ export default function HomeScreen() {
   const { isLocked, label: countdownLabel } = useLockCountdown(tipOffTimes);
 
   const hasPicked = !!existingLineup;
+  const hasLiveGame = slate?.games.some((g) => g.status === "live") ?? false;
+
+  const totalScoreDisplay =
+    existingLineup?.totalScore != null && existingLineup.totalScore !== "0"
+      ? parseFloat(existingLineup.totalScore).toFixed(1)
+      : null;
 
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
@@ -189,13 +195,24 @@ export default function HomeScreen() {
       ) : (
         <>
           {hasPicked ? (
-            <View style={[styles.pickStatusBanner, { backgroundColor: "#16A34A" }]}>
-              <Feather name="check-circle" size={18} color="#FFFFFF" />
+            <TouchableOpacity
+              style={[styles.pickStatusBanner, { backgroundColor: hasLiveGame ? "#EF4444" : "#16A34A" }]}
+              onPress={() => router.push("/(tabs)/live")}
+              activeOpacity={0.85}
+            >
+              <Feather name={hasLiveGame ? "activity" : "check-circle"} size={18} color="#FFFFFF" />
               <View style={styles.pickStatusText}>
-                <Text style={styles.pickStatusTitle}>You're in the game!</Text>
-                <Text style={styles.pickStatusSub}>Your lineup is locked. Check your picks tab for the score.</Text>
+                <Text style={styles.pickStatusTitle}>
+                  {hasLiveGame ? "Game in progress!" : "You're in the game!"}
+                </Text>
+                <Text style={styles.pickStatusSub}>
+                  {totalScoreDisplay !== null
+                    ? `Score: ${totalScoreDisplay} pts · Tap to see live tracker`
+                    : "Your lineup is locked · Tap to track your score"}
+                </Text>
               </View>
-            </View>
+              <Feather name="arrow-right" size={16} color="rgba(255,255,255,0.8)" />
+            </TouchableOpacity>
           ) : (
             <View style={[styles.pickStatusBanner, { backgroundColor: isLocked ? colors.card : Colors.primary }]}>
               {isLocked ? (

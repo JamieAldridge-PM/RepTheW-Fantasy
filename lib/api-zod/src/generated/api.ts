@@ -476,6 +476,36 @@ export const GetLeagueResponse = zod.object({
 });
 
 /**
+ * Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.
+ * @summary Push interim stat lines during a live game
+ */
+export const UpdateStatsHeader = zod.object({
+  "X-Admin-Secret": zod.string().describe("Admin authorization secret"),
+});
+
+export const UpdateStatsBody = zod.object({
+  gameId: zod.number(),
+  statLines: zod.array(
+    zod.object({
+      playerId: zod.number(),
+      pts: zod.number(),
+      reb: zod.number(),
+      ast: zod.number(),
+      stl: zod.number(),
+      blk: zod.number(),
+      tov: zod.number(),
+    }),
+  ),
+});
+
+export const UpdateStatsResponse = zod.object({
+  gameId: zod.number(),
+  statLinesWritten: zod.number(),
+  lineupsUpdated: zod.number(),
+  status: zod.string(),
+});
+
+/**
  * Requires X-Admin-Secret header matching server ADMIN_SECRET env var.
  * @summary Finalize a game and compute scores
  */
