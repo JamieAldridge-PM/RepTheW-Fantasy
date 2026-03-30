@@ -3,20 +3,34 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: WNBA Prediction App API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: users
+    description: User operations
+  - name: players
+    description: Player operations
+  - name: games
+    description: Game operations
+  - name: slates
+    description: Slate operations
+  - name: lineups
+    description: Lineup operations
+  - name: leagues
+    description: League operations
+  - name: leaderboard
+    description: Leaderboard operations
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +38,325 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /users:
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create or get user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{userId}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /players:
+    get:
+      operationId: getPlayers
+      tags: [players]
+      summary: Get players
+      parameters:
+        - name: gameId
+          in: query
+          schema:
+            type: integer
+        - name: team
+          in: query
+          schema:
+            type: string
+        - name: position
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of players
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Player"
+
+  /slates/today:
+    get:
+      operationId: getTodaySlate
+      tags: [slates]
+      summary: Get today's slate with games
+      responses:
+        "200":
+          description: Today's slate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlateWithGames"
+        "404":
+          description: No slate today
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /slates/{slateId}:
+    get:
+      operationId: getSlate
+      tags: [slates]
+      summary: Get slate by ID
+      parameters:
+        - name: slateId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Slate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlateWithGames"
+
+  /games/{gameId}:
+    get:
+      operationId: getGame
+      tags: [games]
+      summary: Get game by ID
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+
+  /lineups:
+    post:
+      operationId: submitLineup
+      tags: [lineups]
+      summary: Submit a lineup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitLineupRequest"
+      responses:
+        "201":
+          description: Lineup submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lineup"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /lineups/today:
+    get:
+      operationId: getTodayLineup
+      tags: [lineups]
+      summary: Get user's lineup for today
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Today's lineup with picks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineupWithPicks"
+        "404":
+          description: No lineup yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /leaderboard/global:
+    get:
+      operationId: getGlobalLeaderboard
+      tags: [leaderboard]
+      summary: Get global weekly leaderboard
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Leaderboard entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeaderboardEntry"
+
+  /leaderboard/league/{leagueId}:
+    get:
+      operationId: getLeagueLeaderboard
+      tags: [leaderboard]
+      summary: Get league leaderboard
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: League leaderboard entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeaderboardEntry"
+
+  /leagues:
+    post:
+      operationId: createLeague
+      tags: [leagues]
+      summary: Create a league
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLeagueRequest"
+      responses:
+        "201":
+          description: League created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/League"
+
+  /leagues/mine:
+    get:
+      operationId: getMyLeagues
+      tags: [leagues]
+      summary: Get user's leagues
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User's leagues
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/League"
+
+  /leagues/join/{inviteCode}:
+    post:
+      operationId: joinLeague
+      tags: [leagues]
+      summary: Join a league via invite code
+      parameters:
+        - name: inviteCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinLeagueRequest"
+      responses:
+        "200":
+          description: Joined league
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/League"
+
+  /leagues/{leagueId}:
+    get:
+      operationId: getLeague
+      tags: [leagues]
+      summary: Get league details
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: League with members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeagueWithMembers"
+
+  /admin/finalize-game:
+    post:
+      operationId: finalizeGame
+      tags: [games]
+      summary: Finalize a game and compute scores
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinalizeGameRequest"
+      responses:
+        "200":
+          description: Game finalized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinalizeGameResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +367,409 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+        favoriteTeams:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - username
+        - email
+        - favoriteTeams
+        - createdAt
+
+    CreateUserRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+        favoriteTeams:
+          type: array
+          items:
+            type: string
+      required:
+        - username
+        - email
+
+    Player:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        team:
+          type: string
+        position:
+          type: string
+        isActive:
+          type: boolean
+      required:
+        - id
+        - name
+        - team
+        - position
+        - isActive
+
+    Game:
+      type: object
+      properties:
+        id:
+          type: integer
+        homeTeam:
+          type: string
+        awayTeam:
+          type: string
+        tipOffAt:
+          type: string
+          format: date-time
+        lockedAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          enum: [scheduled, live, final]
+      required:
+        - id
+        - homeTeam
+        - awayTeam
+        - tipOffAt
+        - status
+
+    SlateWithGames:
+      type: object
+      properties:
+        id:
+          type: integer
+        gameDate:
+          type: string
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/Game"
+      required:
+        - id
+        - gameDate
+        - games
+
+    SubmitLineupRequest:
+      type: object
+      properties:
+        userId:
+          type: integer
+        slateId:
+          type: integer
+        picks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PickRequest"
+          minItems: 5
+          maxItems: 5
+      required:
+        - userId
+        - slateId
+        - picks
+
+    PickRequest:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        gameId:
+          type: integer
+        positionSlot:
+          type: string
+      required:
+        - playerId
+        - gameId
+        - positionSlot
+
+    Lineup:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        slateId:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+        totalScore:
+          type: string
+          nullable: true
+      required:
+        - id
+        - userId
+        - slateId
+
+    LineupPick:
+      type: object
+      properties:
+        id:
+          type: integer
+        lineupId:
+          type: integer
+        playerId:
+          type: integer
+        gameId:
+          type: integer
+        positionSlot:
+          type: string
+        fantasyScore:
+          type: string
+          nullable: true
+        player:
+          $ref: "#/components/schemas/Player"
+        statLine:
+          $ref: "#/components/schemas/PlayerStatLine"
+          nullable: true
+      required:
+        - id
+        - lineupId
+        - playerId
+        - gameId
+        - positionSlot
+
+    LineupWithPicks:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        slateId:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+        totalScore:
+          type: string
+          nullable: true
+        picks:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineupPick"
+      required:
+        - id
+        - userId
+        - slateId
+        - picks
+
+    PlayerStatLine:
+      type: object
+      properties:
+        id:
+          type: integer
+        playerId:
+          type: integer
+        gameId:
+          type: integer
+        pts:
+          type: integer
+        reb:
+          type: integer
+        ast:
+          type: integer
+        stl:
+          type: integer
+        blk:
+          type: integer
+        tov:
+          type: integer
+        fantasyScore:
+          type: string
+          nullable: true
+      required:
+        - id
+        - playerId
+        - gameId
+        - pts
+        - reb
+        - ast
+        - stl
+        - blk
+        - tov
+
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank:
+          type: integer
+          nullable: true
+        userId:
+          type: integer
+        username:
+          type: string
+        totalScore:
+          type: string
+        weekOf:
+          type: string
+      required:
+        - userId
+        - username
+        - totalScore
+        - weekOf
+
+    League:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        createdBy:
+          type: integer
+        inviteCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+      required:
+        - id
+        - name
+        - createdBy
+        - inviteCode
+        - createdAt
+
+    LeagueWithMembers:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        createdBy:
+          type: integer
+        inviteCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeagueMember"
+      required:
+        - id
+        - name
+        - createdBy
+        - inviteCode
+        - createdAt
+        - members
+
+    LeagueMember:
+      type: object
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+        weeklyScore:
+          type: string
+          nullable: true
+      required:
+        - userId
+        - username
+        - joinedAt
+
+    CreateLeagueRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        userId:
+          type: integer
+      required:
+        - name
+        - userId
+
+    JoinLeagueRequest:
+      type: object
+      properties:
+        userId:
+          type: integer
+      required:
+        - userId
+
+    FinalizeGameRequest:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        statLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatLineInput"
+      required:
+        - gameId
+        - statLines
+
+    StatLineInput:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        pts:
+          type: integer
+        reb:
+          type: integer
+        ast:
+          type: integer
+        stl:
+          type: integer
+        blk:
+          type: integer
+        tov:
+          type: integer
+      required:
+        - playerId
+        - pts
+        - reb
+        - ast
+        - stl
+        - blk
+        - tov
+
+    FinalizeGameResponse:
+      type: object
+      properties:
+        gameId:
+          type: integer
+        statLinesWritten:
+          type: integer
+        lineupsUpdated:
+          type: integer
+      required:
+        - gameId
+        - statLinesWritten
+        - lineupsUpdated

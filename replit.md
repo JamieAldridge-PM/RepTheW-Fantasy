@@ -2,7 +2,7 @@
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+WNBA Prediction App — a fandom-first mobile app POC. Pick 5 WNBA players, lock before tip-off, and track your fantasy score live during games. Compete on global and friend league leaderboards.
 
 ## Stack
 
@@ -15,82 +15,91 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **Mobile**: Expo (React Native) with expo-router
 
 ## Structure
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+├── artifacts/
+│   ├── api-server/         # Express API server
+│   └── mobile/             # Expo mobile app
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
 │   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+├── scripts/                # Utility scripts
+│   └── src/seed.ts         # WNBA player/game seeder
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+├── tsconfig.json
+└── package.json
 ```
+
+## Database Schema (10 tables)
+
+- **users** — id, username, email, favorite_teams
+- **players** — id, name, team, position, is_active (144 WNBA players seeded)
+- **games** — id, home_team, away_team, tip_off_at, locked_at, status (scheduled/live/final)
+- **slates** — id, game_date, game_ids[] (maps games to pick days)
+- **lineups** — id, user_id, slate_id, submitted_at, total_score (one per user per slate)
+- **lineup_picks** — id, lineup_id, player_id, game_id, position_slot, fantasy_score
+- **player_stat_lines** — id, player_id, game_id, pts/reb/ast/stl/blk/tov, fantasy_score
+- **leagues** — id, name, created_by, invite_code (slug like wn-x4k9)
+- **league_members** — id, league_id, user_id, joined_at
+- **leaderboard_entries** — id, user_id, league_id, scope, total_score, rank, week_of
+
+## Fantasy Scoring (WNBA-native)
+
+- Points: 1pt, Rebounds: 1.2pts, Assists: 1.5pts, Steals: 2pts, Blocks: 2pts
+- Turnovers: -1pt
+- Double-double bonus: +3pts (any two of pts/reb/ast ≥ 10)
+
+## API Routes
+
+- `GET /api/healthz` — health check
+- `POST /api/users` — create/get user
+- `GET /api/users/:id` — get user
+- `GET /api/players` — list players (filter by position, team)
+- `GET /api/slates/today` — today's slate with games
+- `GET /api/slates/:id` — slate by ID
+- `GET /api/games/:id` — game by ID
+- `POST /api/lineups` — submit lineup
+- `GET /api/lineups/today?userId=X` — user's lineup for today
+- `GET /api/leaderboard/global` — global weekly leaderboard
+- `GET /api/leaderboard/league/:id` — league leaderboard
+- `POST /api/leagues` — create league
+- `GET /api/leagues/mine?userId=X` — user's leagues
+- `POST /api/leagues/join/:inviteCode` — join league
+- `GET /api/leagues/:id` — league with members
+- `POST /api/admin/finalize-game` — finalize game, compute fantasy scores
+
+## Mobile Screens (5 tabs)
+
+1. **Home** — Today's slate, game cards, pick status badge
+2. **Picks** — Lineup builder (5 position slots: G, G, F, F, C)
+3. **Live** — Real-time pick tracker with live scores
+4. **Leaderboard** — Global weekly + My Leagues tabs
+5. **Profile** — Pick history, stats, settings
 
 ## TypeScript & Composite Projects
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references.
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+- **Always typecheck from the root** — run `pnpm run typecheck`
+- **`emitDeclarationOnly`** — only emit `.d.ts` files during typecheck
 
 ## Root Scripts
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
+- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages
 - `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
+- `pnpm --filter @workspace/db run push` — push schema to database
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API client
+- `pnpm --filter @workspace/scripts run seed` — seed WNBA data
 
-## Packages
+## Seed Data
 
-### `artifacts/api-server` (`@workspace/api-server`)
-
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
-
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
-
-### `lib/db` (`@workspace/db`)
-
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
-
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
-
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+Run `pnpm --filter @workspace/scripts run seed` to populate:
+- 144 WNBA players across 12 teams (ATL, CHI, CON, DAL, IND, LV, LA, MIN, NY, PHX, SEA, WAS)
+- Games for today and tomorrow with slates

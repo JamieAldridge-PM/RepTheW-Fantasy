@@ -1,8 +1,24 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import usersRouter from "./users";
+import playersRouter from "./players";
+import slatesRouter from "./slates";
+import gamesRouter from "./games";
+import lineupsRouter from "./lineups";
+import leaguesRouter from "./leagues";
+import leaderboardRouter from "./leaderboard";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(usersRouter);
+router.use(playersRouter);
+router.use(slatesRouter);
+router.use(gamesRouter);
+router.use(lineupsRouter);
+router.use(leaguesRouter);
+router.use(leaderboardRouter);
+router.use(adminRouter);
 
 export default router;
