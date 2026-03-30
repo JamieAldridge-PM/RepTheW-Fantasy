@@ -51,16 +51,7 @@ async function upsertStatLines(gameId: number, statLines: StatLineInput[]) {
       tov: tov ?? 0,
     };
     const fantasyScore = computeFantasyScore(stats);
-
-    await db
-      .insert(playerStatLinesTable)
-      .values({
-        playerId,
-        gameId,
-        ...stats,
-        fantasyScore: fantasyScore.toString(),
-      })
-      .onConflictDoNothing();
+    const fantasyScoreStr = fantasyScore.toString();
 
     const existing = await db
       .select({ id: playerStatLinesTable.id })
@@ -75,18 +66,20 @@ async function upsertStatLines(gameId: number, statLines: StatLineInput[]) {
     if (existing.length > 0) {
       await db
         .update(playerStatLinesTable)
-        .set({ ...stats, fantasyScore: fantasyScore.toString() })
-        .where(
-          and(
-            eq(playerStatLinesTable.playerId, playerId),
-            eq(playerStatLinesTable.gameId, gameId)
-          )
-        );
+        .set({ ...stats, fantasyScore: fantasyScoreStr })
+        .where(eq(playerStatLinesTable.id, existing[0].id));
+    } else {
+      await db.insert(playerStatLinesTable).values({
+        playerId,
+        gameId,
+        ...stats,
+        fantasyScore: fantasyScoreStr,
+      });
     }
 
     await db
       .update(lineupPicksTable)
-      .set({ fantasyScore: fantasyScore.toString() })
+      .set({ fantasyScore: fantasyScoreStr })
       .where(
         and(
           eq(lineupPicksTable.playerId, playerId),
@@ -154,7 +147,14 @@ router.post("/admin/update-stats", requireAdmin, async (req, res): Promise<void>
 
     const { statLinesWritten, lineupsUpdated } = await upsertStatLines(gameId, statLines);
 
-    res.json({ gameId, statLinesWritten, lineupsUpdated, status: "live" });
+    const updatedGame = await db
+      .select({ status: gamesTable.status })
+      .from(gamesTable)
+      .where(eq(gamesTable.id, gameId));
+
+    const actualStatus = updatedGame[0]?.status ?? games[0].status;
+
+    res.json({ gameId, statLinesWritten, lineupsUpdated, status: actualStatus });
   } catch (err) {
     req.log.error({ err }, "Failed to update stats");
     res.status(500).json({ error: "Internal server error" });

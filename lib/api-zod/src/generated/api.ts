@@ -254,6 +254,21 @@ export const DeleteSlateParams = zod.object({
 });
 
 /**
+ * @summary Get game status
+ */
+export const GetGameStatusParams = zod.object({
+  gameId: zod.coerce.number(),
+});
+
+export const GetGameStatusResponse = zod.object({
+  id: zod.number(),
+  homeTeam: zod.string(),
+  awayTeam: zod.string(),
+  status: zod.enum(["scheduled", "live", "final"]),
+  tipOffAt: zod.coerce.date(),
+});
+
+/**
  * @summary Get game by ID
  */
 export const GetGameParams = zod.object({

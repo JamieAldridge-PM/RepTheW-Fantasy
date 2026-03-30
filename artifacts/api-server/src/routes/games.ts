@@ -37,6 +37,37 @@ router.get("/games", async (req, res): Promise<void> => {
   }
 });
 
+router.get("/games/:gameId/status", async (req, res): Promise<void> => {
+  try {
+    const gameId = parseInt(req.params.gameId);
+    if (isNaN(gameId)) {
+      res.status(400).json({ error: "Invalid game ID" });
+      return;
+    }
+
+    const games = await db
+      .select({
+        id: gamesTable.id,
+        homeTeam: gamesTable.homeTeam,
+        awayTeam: gamesTable.awayTeam,
+        status: gamesTable.status,
+        tipOffAt: gamesTable.tipOffAt,
+      })
+      .from(gamesTable)
+      .where(eq(gamesTable.id, gameId));
+
+    if (games.length === 0) {
+      res.status(404).json({ error: "Game not found" });
+      return;
+    }
+
+    res.json(games[0]);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get game status");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.get("/games/:gameId", async (req, res): Promise<void> => {
   try {
     const gameId = parseInt(req.params.gameId);

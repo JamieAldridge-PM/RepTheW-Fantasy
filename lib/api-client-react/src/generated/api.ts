@@ -26,6 +26,7 @@ import type {
   FinalizeGameRequest,
   FinalizeGameResponse,
   Game,
+  GameStatus,
   GetGamesParams,
   GetGlobalLeaderboardParams,
   GetMyLeaguesParams,
@@ -1423,6 +1424,93 @@ export const useDeleteSlate = <
 > => {
   return useMutation(getDeleteSlateMutationOptions(options));
 };
+
+/**
+ * @summary Get game status
+ */
+export const getGetGameStatusUrl = (gameId: number) => {
+  return `/api/games/${gameId}/status`;
+};
+
+export const getGameStatus = async (
+  gameId: number,
+  options?: RequestInit,
+): Promise<GameStatus> => {
+  return customFetch<GameStatus>(getGetGameStatusUrl(gameId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetGameStatusQueryKey = (gameId: number) => {
+  return [`/api/games/${gameId}/status`] as const;
+};
+
+export const getGetGameStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getGameStatus>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  gameId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGameStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetGameStatusQueryKey(gameId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getGameStatus>>> = ({
+    signal,
+  }) => getGameStatus(gameId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!gameId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getGameStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetGameStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getGameStatus>>
+>;
+export type GetGameStatusQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get game status
+ */
+
+export function useGetGameStatus<
+  TData = Awaited<ReturnType<typeof getGameStatus>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  gameId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGameStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetGameStatusQueryOptions(gameId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get game by ID

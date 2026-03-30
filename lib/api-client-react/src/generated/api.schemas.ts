@@ -35,9 +35,27 @@ export interface Player {
   isActive: boolean;
 }
 
-export type GameStatus = (typeof GameStatus)[keyof typeof GameStatus];
+export type GameStatusStatus =
+  (typeof GameStatusStatus)[keyof typeof GameStatusStatus];
 
-export const GameStatus = {
+export const GameStatusStatus = {
+  scheduled: "scheduled",
+  live: "live",
+  final: "final",
+} as const;
+
+export interface GameStatus {
+  id: number;
+  homeTeam: string;
+  awayTeam: string;
+  status: GameStatusStatus;
+  tipOffAt: string;
+}
+
+export type GameStatusProperty =
+  (typeof GameStatusProperty)[keyof typeof GameStatusProperty];
+
+export const GameStatusProperty = {
   scheduled: "scheduled",
   live: "live",
   final: "final",
@@ -49,7 +67,7 @@ export interface Game {
   awayTeam: string;
   tipOffAt: string;
   lockedAt?: string | null;
-  status: GameStatus;
+  status: GameStatusProperty;
 }
 
 export interface SlateWithGames {

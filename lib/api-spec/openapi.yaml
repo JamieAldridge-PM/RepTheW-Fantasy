@@ -393,6 +393,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /games/{gameId}/status:
+    get:
+      operationId: getGameStatus
+      tags: [games]
+      summary: Get game status
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Game status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameStatus"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /games/{gameId}:
     get:
       operationId: getGame
@@ -771,6 +796,28 @@ components:
         - team
         - position
         - isActive
+
+    GameStatus:
+      type: object
+      properties:
+        id:
+          type: integer
+        homeTeam:
+          type: string
+        awayTeam:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, live, final]
+        tipOffAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - homeTeam
+        - awayTeam
+        - status
+        - tipOffAt
 
     Game:
       type: object
