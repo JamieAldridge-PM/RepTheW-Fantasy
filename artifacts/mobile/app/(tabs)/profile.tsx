@@ -1,24 +1,40 @@
 import React from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  useColorScheme,
+  Alert,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+
 import Colors from "@/constants/colors";
+import { useUser } from "@/contexts/UserContext";
 
 export default function ProfileScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
-
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
+  const { user, logout } = useUser();
+
+  const initial = user?.username?.[0]?.toUpperCase() ?? "?";
+
+  const handleLogout = () => {
+    Alert.alert(
+      "Change username?",
+      "This will clear your session and let you start fresh.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Reset", style: "destructive", onPress: logout },
+      ]
+    );
+  };
 
   return (
     <ScrollView
@@ -31,13 +47,13 @@ export default function ProfileScreen() {
 
       <View style={[styles.profileCard, { backgroundColor: Colors.secondary }]}>
         <View style={styles.avatarCircle}>
-          <Feather name="user" size={32} color="#FFFFFF" />
+          <Text style={styles.avatarInitial}>{initial}</Text>
         </View>
-        <Text style={styles.profileName}>Fan</Text>
+        <Text style={styles.profileName}>{user?.username ?? "Fan"}</Text>
         <Text style={styles.profileSub}>Start making picks to build your record</Text>
       </View>
 
-      <View style={[styles.statsRow]}>
+      <View style={styles.statsRow}>
         {[
           { label: "Total Pts", value: "0" },
           { label: "Global Rank", value: "—" },
@@ -61,9 +77,12 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <TouchableOpacity style={[styles.settingsRow, { borderColor: colors.border }]}>
-        <Feather name="settings" size={20} color={colors.textSecondary} />
-        <Text style={[styles.settingsText, { color: colors.text }]}>Settings</Text>
+      <TouchableOpacity
+        style={[styles.settingsRow, { borderColor: colors.border }]}
+        onPress={handleLogout}
+      >
+        <Feather name="refresh-cw" size={18} color={colors.textSecondary} />
+        <Text style={[styles.settingsText, { color: colors.text }]}>Change username</Text>
         <Feather name="chevron-right" size={18} color={colors.textSecondary} />
       </TouchableOpacity>
     </ScrollView>
@@ -71,9 +90,7 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
     paddingHorizontal: 20,
     marginBottom: 20,
@@ -99,6 +116,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
+  },
+  avatarInitial: {
+    color: "#FFFFFF",
+    fontSize: 32,
+    fontFamily: "Inter_700Bold",
   },
   profileName: {
     color: "#FFFFFF",

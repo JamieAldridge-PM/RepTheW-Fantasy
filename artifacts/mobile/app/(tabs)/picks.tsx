@@ -1,69 +1,344 @@
-import React from "react";
+import { Feather } from "@expo/vector-icons";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  useColorScheme,
+  ApiError,
+  getGetTodayLineupQueryKey,
+  getGetTodaySlateQueryKey,
+  getTodayLineup,
+  getTodaySlate,
+  submitLineup,
+} from "@workspace/api-client-react";
+import type { Player } from "@workspace/api-client-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+
 import Colors from "@/constants/colors";
+import { useUser } from "@/contexts/UserContext";
+import PlayerPickerModal from "@/components/PlayerPickerModal";
+
+type SlotPosition = "G" | "F" | "C";
+
+interface PickSlot {
+  position: SlotPosition;
+  player: Player | null;
+}
+
+const INITIAL_SLOTS: PickSlot[] = [
+  { position: "G", player: null },
+  { position: "G", player: null },
+  { position: "F", player: null },
+  { position: "F", player: null },
+  { position: "C", player: null },
+];
+
+const POSITION_FULL: Record<SlotPosition, string> = {
+  G: "Guard",
+  F: "Forward",
+  C: "Center",
+};
+
+const SLOT_COLOR: Record<SlotPosition, string> = {
+  G: Colors.secondary,
+  F: "#2E7D32",
+  C: "#7B1FA2",
+};
 
 export default function PicksScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
-
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
+  const { user } = useUser();
+  const qc = useQueryClient();
 
-  return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 34 : 100 }}
-    >
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
-        <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
-          Build your lineup
-        </Text>
+  const [slots, setSlots] = useState<PickSlot[]>(INITIAL_SLOTS);
+  const [openSlotIdx, setOpenSlotIdx] = useState<number | null>(null);
+
+  const { data: slate, isLoading: slateLoading } = useQuery({
+    queryKey: getGetTodaySlateQueryKey(),
+    queryFn: getTodaySlate,
+  });
+
+  const { data: existingLineup, isLoading: lineupLoading } = useQuery({
+    queryKey: getGetTodayLineupQueryKey({ userId: user?.userId ?? 0 }),
+    queryFn: async () => {
+      try {
+        return await getTodayLineup({ userId: user!.userId });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled: !!user?.userId,
+    retry: false,
+  });
+
+  const { mutate: submit, isPending: submitting } = useMutation({
+    mutationFn: () => {
+      const picks = slots.map((s, i) => {
+        const playerTeam = s.player!.team;
+        const game = slate!.games.find(
+          (g) => g.homeTeam === playerTeam || g.awayTeam === playerTeam
+        );
+        return {
+          playerId: s.player!.id,
+          gameId: game?.id ?? slate!.gameIds[0],
+          positionSlot: String(i),
+        };
+      });
+      return submitLineup({ userId: user!.userId, slateId: slate!.id, picks });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: getGetTodayLineupQueryKey({ userId: user!.userId }) });
+    },
+    onError: () => {
+      Alert.alert("Couldn't submit", "Please try again.");
+    },
+  });
+
+  const filledCount = slots.filter((s) => s.player !== null).length;
+  const allFilled = filledCount === 5;
+  const selectedPlayerIds = slots.map((s) => s.player?.id ?? -1).filter((id) => id !== -1);
+
+  const handleSelectPlayer = (player: Player) => {
+    if (openSlotIdx === null) return;
+    setSlots((prev) =>
+      prev.map((s, i) =>
+        i === openSlotIdx ? { ...s, player } : s
+      )
+    );
+    setOpenSlotIdx(null);
+  };
+
+  const handleRemove = (idx: number) => {
+    setSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, player: null } : s)));
+  };
+
+  const handleSubmit = () => {
+    if (!allFilled) return;
+    Alert.alert(
+      "Lock in your lineup?",
+      "You won't be able to change your picks after locking.",
+      [
+        { text: "Not yet", style: "cancel" },
+        { text: "Lock it in!", style: "default", onPress: () => submit() },
+      ]
+    );
+  };
+
+  const isLoading = slateLoading || lineupLoading;
+
+  if (isLoading) {
+    return (
+      <View style={[styles.centered, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
+    );
+  }
 
-      <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Feather name="user-check" size={40} color={colors.textSecondary} />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>No picks yet</Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-          Select 5 players from today's slate to build your lineup. Lock in before tip-off!
-        </Text>
-      </View>
-
-      <View style={[styles.positionSlots, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.slotsTitle, { color: colors.textSecondary }]}>LINEUP SLOTS</Text>
-        {["G", "G", "F", "F", "C"].map((pos, i) => (
-          <View key={i} style={[styles.slot, { borderColor: colors.border }]}>
-            <View style={[styles.positionBadge, { backgroundColor: Colors.secondary }]}>
-              <Text style={styles.positionText}>{pos}</Text>
+  if (existingLineup) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 34 : 100 }}
+      >
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
+          <Text style={[styles.headerSub, { color: colors.textSecondary }]}>Lineup locked in</Text>
+        </View>
+        <View style={[styles.lockedBanner, { backgroundColor: Colors.primary }]}>
+          <Feather name="lock" size={20} color="#FFFFFF" />
+          <View>
+            <Text style={styles.lockedTitle}>You're in the game!</Text>
+            <Text style={styles.lockedSub}>Your picks are locked. Check the Live tab for your score.</Text>
+          </View>
+        </View>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>YOUR LINEUP</Text>
+        </View>
+        {existingLineup.picks.map((pick, i) => (
+          <View key={i} style={[styles.lockedSlot, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.posBadge, { backgroundColor: SLOT_COLOR[INITIAL_SLOTS[i]?.position ?? "G"] }]}>
+              <Text style={styles.posBadgeText}>{INITIAL_SLOTS[i]?.position ?? "?"}</Text>
             </View>
-            <Text style={[styles.slotEmpty, { color: colors.textSecondary }]}>
-              Pick a {pos === "G" ? "Guard" : pos === "F" ? "Forward" : "Center"}
+            <View style={styles.slotPlayerInfo}>
+              <Text style={[styles.slotPlayerName, { color: colors.text }]}>{pick.player.name}</Text>
+              <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
+                {pick.player.position} · {pick.player.team}
+              </Text>
+            </View>
+            <Text style={[styles.slotScore, { color: colors.text }]}>
+              {pick.fantasyScore !== null ? `${Number(pick.fantasyScore).toFixed(1)} pts` : "—"}
             </Text>
-            <Feather name="plus-circle" size={20} color={colors.textSecondary} />
           </View>
         ))}
+      </ScrollView>
+    );
+  }
+
+  if (!slate || slate.games.length === 0) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 34 : 100 }}
+      >
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
+        </View>
+        <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="calendar" size={40} color={colors.textSecondary} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>No games today</Text>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            Picks open on game days. Come back when there's a slate.
+          </Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <>
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 120 : 140 }}
+      >
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
+          <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
+            {filledCount}/5 players selected
+          </Text>
+        </View>
+
+        <View style={styles.progressRow}>
+          {slots.map((_, i) => (
+            <View
+              key={i}
+              style={[
+                styles.progressDot,
+                { backgroundColor: i < filledCount ? Colors.primary : colors.border },
+              ]}
+            />
+          ))}
+        </View>
+
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>LINEUP SLOTS</Text>
+          <Text style={[styles.sectionHint, { color: colors.textSecondary }]}>Tap to pick a player</Text>
+        </View>
+
+        {slots.map((slot, idx) => (
+          <TouchableOpacity
+            key={idx}
+            style={[styles.slot, { backgroundColor: colors.card, borderColor: slot.player ? Colors.primary : colors.border }]}
+            onPress={() => setOpenSlotIdx(idx)}
+            activeOpacity={0.75}
+          >
+            <View style={[styles.posBadge, { backgroundColor: SLOT_COLOR[slot.position] }]}>
+              <Text style={styles.posBadgeText}>{slot.position}</Text>
+            </View>
+
+            {slot.player ? (
+              <>
+                <View style={styles.slotPlayerInfo}>
+                  <Text style={[styles.slotPlayerName, { color: colors.text }]}>{slot.player.name}</Text>
+                  <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
+                    {slot.player.position} · {slot.player.team}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={(e) => { e.stopPropagation(); handleRemove(idx); }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Feather name="x-circle" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.slotEmpty, { color: colors.textSecondary }]}>
+                  Pick a {POSITION_FULL[slot.position]}
+                </Text>
+                <Feather name="plus-circle" size={20} color={Colors.primary} />
+              </>
+            )}
+          </TouchableOpacity>
+        ))}
+
+        <View style={[styles.scoringCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.scoringTitle, { color: colors.textSecondary }]}>SCORING GUIDE</Text>
+          <View style={styles.scoringGrid}>
+            {[
+              ["PTS", "1.0"],
+              ["REB", "1.2"],
+              ["AST", "1.5"],
+              ["STL", "2.0"],
+              ["BLK", "2.0"],
+              ["TOV", "-1.0"],
+            ].map(([stat, pts]) => (
+              <View key={stat} style={styles.scoringItem}>
+                <Text style={[styles.scoringStat, { color: colors.text }]}>{stat}</Text>
+                <Text style={[styles.scoringPts, { color: Number(pts) < 0 ? "#EF4444" : Colors.primary }]}>
+                  {Number(pts) > 0 ? "+" : ""}{pts}
+                </Text>
+              </View>
+            ))}
+          </View>
+          <Text style={[styles.scoringBonus, { color: colors.textSecondary }]}>
+            +3 bonus for a double-double
+          </Text>
+        </View>
+      </ScrollView>
+
+      <View style={[styles.submitBar, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: insets.bottom + 12 }]}>
+        <TouchableOpacity
+          style={[styles.submitButton, !allFilled && styles.submitButtonDisabled]}
+          onPress={handleSubmit}
+          disabled={!allFilled || submitting}
+          activeOpacity={0.87}
+        >
+          {submitting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <Feather name="lock" size={18} color="#FFFFFF" />
+              <Text style={styles.submitText}>
+                {allFilled ? "Lock In My Lineup" : `Select ${5 - filledCount} more player${5 - filledCount !== 1 ? "s" : ""}`}
+              </Text>
+            </>
+          )}
+        </TouchableOpacity>
       </View>
-    </ScrollView>
+
+      {openSlotIdx !== null && (
+        <PlayerPickerModal
+          visible
+          position={slots[openSlotIdx].position}
+          selectedPlayerIds={selectedPlayerIds}
+          onSelect={handleSelectPlayer}
+          onClose={() => setOpenSlotIdx(null)}
+        />
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: {
     paddingHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   headerTitle: {
     fontSize: 28,
@@ -75,6 +350,137 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     marginTop: 2,
   },
+  progressRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  progressDot: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1,
+  },
+  sectionHint: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  slot: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+  },
+  posBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  posBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  slotPlayerInfo: { flex: 1 },
+  slotPlayerName: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+  },
+  slotPlayerMeta: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  slotEmpty: {
+    flex: 1,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+  },
+  slotScore: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  scoringCard: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  scoringTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1,
+  },
+  scoringGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  scoringItem: {
+    width: "30%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  scoringStat: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  scoringPts: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  scoringBonus: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    fontStyle: "italic",
+  },
+  submitBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  submitButton: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    height: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  submitButtonDisabled: {
+    opacity: 0.5,
+  },
+  submitText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+  },
   emptyCard: {
     marginHorizontal: 20,
     borderRadius: 16,
@@ -82,7 +488,6 @@ const styles = StyleSheet.create({
     padding: 32,
     alignItems: "center",
     gap: 12,
-    marginBottom: 20,
   },
   emptyTitle: {
     fontSize: 18,
@@ -94,40 +499,35 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
   },
-  positionSlots: {
+  lockedBanner: {
     marginHorizontal: 20,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 14,
     padding: 16,
+    flexDirection: "row",
+    gap: 14,
+    alignItems: "flex-start",
+    marginBottom: 20,
   },
-  slotsTitle: {
-    fontSize: 11,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 1,
-    marginBottom: 12,
+  lockedTitle: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
   },
-  slot: {
+  lockedSub: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  lockedSlot: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-  },
-  positionBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  positionText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontFamily: "Inter_700Bold",
-  },
-  slotEmpty: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
+    marginHorizontal: 20,
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
   },
 });
