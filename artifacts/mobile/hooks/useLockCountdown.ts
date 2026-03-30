@@ -33,9 +33,9 @@ function computeCountdown(lockAt: Date | null): LockCountdown {
   return { isLocked: false, label, lockAt };
 }
 
-export function useLockCountdown(tipOffTimes: string[]): LockCountdown {
-  const lockAt = tipOffTimes.length > 0
-    ? new Date(Math.min(...tipOffTimes.map((t) => new Date(t).getTime())))
+export function useLockCountdown(allTipOffTimes: string[]): LockCountdown {
+  const lockAt = allTipOffTimes.length > 0
+    ? new Date(Math.min(...allTipOffTimes.map((t) => new Date(t).getTime())))
     : null;
 
   const [state, setState] = useState<LockCountdown>(() => computeCountdown(lockAt));

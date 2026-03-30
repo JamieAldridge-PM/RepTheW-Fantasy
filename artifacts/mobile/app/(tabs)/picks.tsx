@@ -94,9 +94,7 @@ export default function PicksScreen() {
     retry: false,
   });
 
-  const tipOffTimes = slate?.games
-    .filter((g) => g.status === "scheduled")
-    .map((g) => g.tipOffAt) ?? [];
+  const tipOffTimes = slate?.games.map((g) => g.tipOffAt) ?? [];
 
   const { isLocked, label: countdownLabel } = useLockCountdown(tipOffTimes);
 
