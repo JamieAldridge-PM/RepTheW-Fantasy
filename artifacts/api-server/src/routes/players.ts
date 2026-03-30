@@ -34,4 +34,115 @@ router.get("/players", async (req, res) => {
   }
 });
 
+router.get("/players/:playerId", async (req, res) => {
+  try {
+    const playerId = parseInt(req.params.playerId);
+    if (isNaN(playerId)) {
+      return res.status(400).json({ error: "Invalid player ID" });
+    }
+
+    const players = await db
+      .select()
+      .from(playersTable)
+      .where(eq(playersTable.id, playerId));
+
+    if (players.length === 0) {
+      return res.status(404).json({ error: "Player not found" });
+    }
+
+    res.json(players[0]);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get player");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/players", async (req, res) => {
+  try {
+    const { name, team, position } = req.body;
+
+    if (!name || !team || !position) {
+      return res.status(400).json({ error: "name, team, and position are required" });
+    }
+
+    if (!["G", "F", "C"].includes(position)) {
+      return res.status(400).json({ error: "position must be G, F, or C" });
+    }
+
+    const players = await db
+      .insert(playersTable)
+      .values({ name, team, position, isActive: true })
+      .returning();
+
+    res.status(201).json(players[0]);
+  } catch (err) {
+    req.log.error({ err }, "Failed to create player");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.put("/players/:playerId", async (req, res) => {
+  try {
+    const playerId = parseInt(req.params.playerId);
+    if (isNaN(playerId)) {
+      return res.status(400).json({ error: "Invalid player ID" });
+    }
+
+    const { name, team, position, isActive } = req.body;
+    const updates: Partial<{ name: string; team: string; position: string; isActive: boolean }> = {};
+
+    if (name !== undefined) updates.name = name;
+    if (team !== undefined) updates.team = team;
+    if (position !== undefined) {
+      if (!["G", "F", "C"].includes(position)) {
+        return res.status(400).json({ error: "position must be G, F, or C" });
+      }
+      updates.position = position;
+    }
+    if (isActive !== undefined) updates.isActive = isActive;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: "No fields to update" });
+    }
+
+    const updated = await db
+      .update(playersTable)
+      .set(updates)
+      .where(eq(playersTable.id, playerId))
+      .returning();
+
+    if (updated.length === 0) {
+      return res.status(404).json({ error: "Player not found" });
+    }
+
+    res.json(updated[0]);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update player");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/players/:playerId", async (req, res) => {
+  try {
+    const playerId = parseInt(req.params.playerId);
+    if (isNaN(playerId)) {
+      return res.status(400).json({ error: "Invalid player ID" });
+    }
+
+    const deleted = await db
+      .delete(playersTable)
+      .where(eq(playersTable.id, playerId))
+      .returning();
+
+    if (deleted.length === 0) {
+      return res.status(404).json({ error: "Player not found" });
+    }
+
+    res.status(204).send();
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete player");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export default router;

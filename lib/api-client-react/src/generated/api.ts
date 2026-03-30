@@ -17,7 +17,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  CreateGameRequest,
   CreateLeagueRequest,
+  CreatePlayerRequest,
+  CreateSlateRequest,
   CreateUserRequest,
   ErrorResponse,
   FinalizeGameRequest,
@@ -37,6 +40,9 @@ import type {
   Player,
   SlateWithGames,
   SubmitLineupRequest,
+  UpdateGameRequest,
+  UpdatePlayerRequest,
+  UpdateSlateRequest,
   User,
 } from "./api.schemas";
 
@@ -382,6 +388,520 @@ export function useGetPlayers<
 }
 
 /**
+ * @summary Create a player
+ */
+export const getCreatePlayerUrl = () => {
+  return `/api/players`;
+};
+
+export const createPlayer = async (
+  createPlayerRequest: CreatePlayerRequest,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getCreatePlayerUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createPlayerRequest),
+  });
+};
+
+export const getCreatePlayerMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPlayer>>,
+    TError,
+    { data: BodyType<CreatePlayerRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createPlayer>>,
+  TError,
+  { data: BodyType<CreatePlayerRequest> },
+  TContext
+> => {
+  const mutationKey = ["createPlayer"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createPlayer>>,
+    { data: BodyType<CreatePlayerRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createPlayer(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreatePlayerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createPlayer>>
+>;
+export type CreatePlayerMutationBody = BodyType<CreatePlayerRequest>;
+export type CreatePlayerMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create a player
+ */
+export const useCreatePlayer = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createPlayer>>,
+    TError,
+    { data: BodyType<CreatePlayerRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createPlayer>>,
+  TError,
+  { data: BodyType<CreatePlayerRequest> },
+  TContext
+> => {
+  return useMutation(getCreatePlayerMutationOptions(options));
+};
+
+/**
+ * @summary Get player by ID
+ */
+export const getGetPlayerUrl = (playerId: number) => {
+  return `/api/players/${playerId}`;
+};
+
+export const getPlayer = async (
+  playerId: number,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getGetPlayerUrl(playerId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPlayerQueryKey = (playerId: number) => {
+  return [`/api/players/${playerId}`] as const;
+};
+
+export const getGetPlayerQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlayer>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  playerId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayer>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPlayerQueryKey(playerId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlayer>>> = ({
+    signal,
+  }) => getPlayer(playerId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!playerId,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getPlayer>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetPlayerQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlayer>>
+>;
+export type GetPlayerQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get player by ID
+ */
+
+export function useGetPlayer<
+  TData = Awaited<ReturnType<typeof getPlayer>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  playerId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayer>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPlayerQueryOptions(playerId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update a player
+ */
+export const getUpdatePlayerUrl = (playerId: number) => {
+  return `/api/players/${playerId}`;
+};
+
+export const updatePlayer = async (
+  playerId: number,
+  updatePlayerRequest: UpdatePlayerRequest,
+  options?: RequestInit,
+): Promise<Player> => {
+  return customFetch<Player>(getUpdatePlayerUrl(playerId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updatePlayerRequest),
+  });
+};
+
+export const getUpdatePlayerMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePlayer>>,
+    TError,
+    { playerId: number; data: BodyType<UpdatePlayerRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updatePlayer>>,
+  TError,
+  { playerId: number; data: BodyType<UpdatePlayerRequest> },
+  TContext
+> => {
+  const mutationKey = ["updatePlayer"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updatePlayer>>,
+    { playerId: number; data: BodyType<UpdatePlayerRequest> }
+  > = (props) => {
+    const { playerId, data } = props ?? {};
+
+    return updatePlayer(playerId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdatePlayerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updatePlayer>>
+>;
+export type UpdatePlayerMutationBody = BodyType<UpdatePlayerRequest>;
+export type UpdatePlayerMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a player
+ */
+export const useUpdatePlayer = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePlayer>>,
+    TError,
+    { playerId: number; data: BodyType<UpdatePlayerRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updatePlayer>>,
+  TError,
+  { playerId: number; data: BodyType<UpdatePlayerRequest> },
+  TContext
+> => {
+  return useMutation(getUpdatePlayerMutationOptions(options));
+};
+
+/**
+ * @summary Delete a player
+ */
+export const getDeletePlayerUrl = (playerId: number) => {
+  return `/api/players/${playerId}`;
+};
+
+export const deletePlayer = async (
+  playerId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeletePlayerUrl(playerId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeletePlayerMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePlayer>>,
+    TError,
+    { playerId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePlayer>>,
+  TError,
+  { playerId: number },
+  TContext
+> => {
+  const mutationKey = ["deletePlayer"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePlayer>>,
+    { playerId: number }
+  > = (props) => {
+    const { playerId } = props ?? {};
+
+    return deletePlayer(playerId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeletePlayerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePlayer>>
+>;
+
+export type DeletePlayerMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a player
+ */
+export const useDeletePlayer = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePlayer>>,
+    TError,
+    { playerId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deletePlayer>>,
+  TError,
+  { playerId: number },
+  TContext
+> => {
+  return useMutation(getDeletePlayerMutationOptions(options));
+};
+
+/**
+ * @summary Create a game
+ */
+export const getCreateGameUrl = () => {
+  return `/api/games`;
+};
+
+export const createGame = async (
+  createGameRequest: CreateGameRequest,
+  options?: RequestInit,
+): Promise<Game> => {
+  return customFetch<Game>(getCreateGameUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createGameRequest),
+  });
+};
+
+export const getCreateGameMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createGame>>,
+    TError,
+    { data: BodyType<CreateGameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createGame>>,
+  TError,
+  { data: BodyType<CreateGameRequest> },
+  TContext
+> => {
+  const mutationKey = ["createGame"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createGame>>,
+    { data: BodyType<CreateGameRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createGame(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateGameMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createGame>>
+>;
+export type CreateGameMutationBody = BodyType<CreateGameRequest>;
+export type CreateGameMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create a game
+ */
+export const useCreateGame = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createGame>>,
+    TError,
+    { data: BodyType<CreateGameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createGame>>,
+  TError,
+  { data: BodyType<CreateGameRequest> },
+  TContext
+> => {
+  return useMutation(getCreateGameMutationOptions(options));
+};
+
+/**
+ * @summary Create a slate
+ */
+export const getCreateSlateUrl = () => {
+  return `/api/slates`;
+};
+
+export const createSlate = async (
+  createSlateRequest: CreateSlateRequest,
+  options?: RequestInit,
+): Promise<SlateWithGames> => {
+  return customFetch<SlateWithGames>(getCreateSlateUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createSlateRequest),
+  });
+};
+
+export const getCreateSlateMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSlate>>,
+    TError,
+    { data: BodyType<CreateSlateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createSlate>>,
+  TError,
+  { data: BodyType<CreateSlateRequest> },
+  TContext
+> => {
+  const mutationKey = ["createSlate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createSlate>>,
+    { data: BodyType<CreateSlateRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createSlate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateSlateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createSlate>>
+>;
+export type CreateSlateMutationBody = BodyType<CreateSlateRequest>;
+export type CreateSlateMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create a slate
+ */
+export const useCreateSlate = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSlate>>,
+    TError,
+    { data: BodyType<CreateSlateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createSlate>>,
+  TError,
+  { data: BodyType<CreateSlateRequest> },
+  TContext
+> => {
+  return useMutation(getCreateSlateMutationOptions(options));
+};
+
+/**
  * @summary Get today's slate with games
  */
 export const getGetTodaySlateUrl = () => {
@@ -479,7 +999,7 @@ export const getGetSlateQueryKey = (slateId: number) => {
 
 export const getGetSlateQueryOptions = <
   TData = Awaited<ReturnType<typeof getSlate>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
 >(
   slateId: number,
   options?: {
@@ -512,7 +1032,7 @@ export const getGetSlateQueryOptions = <
 export type GetSlateQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSlate>>
 >;
-export type GetSlateQueryError = ErrorType<unknown>;
+export type GetSlateQueryError = ErrorType<ErrorResponse>;
 
 /**
  * @summary Get slate by ID
@@ -520,7 +1040,7 @@ export type GetSlateQueryError = ErrorType<unknown>;
 
 export function useGetSlate<
   TData = Awaited<ReturnType<typeof getSlate>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
 >(
   slateId: number,
   options?: {
@@ -540,6 +1060,177 @@ export function useGetSlate<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Update a slate
+ */
+export const getUpdateSlateUrl = (slateId: number) => {
+  return `/api/slates/${slateId}`;
+};
+
+export const updateSlate = async (
+  slateId: number,
+  updateSlateRequest: UpdateSlateRequest,
+  options?: RequestInit,
+): Promise<SlateWithGames> => {
+  return customFetch<SlateWithGames>(getUpdateSlateUrl(slateId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateSlateRequest),
+  });
+};
+
+export const getUpdateSlateMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSlate>>,
+    TError,
+    { slateId: number; data: BodyType<UpdateSlateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateSlate>>,
+  TError,
+  { slateId: number; data: BodyType<UpdateSlateRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateSlate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateSlate>>,
+    { slateId: number; data: BodyType<UpdateSlateRequest> }
+  > = (props) => {
+    const { slateId, data } = props ?? {};
+
+    return updateSlate(slateId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateSlateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateSlate>>
+>;
+export type UpdateSlateMutationBody = BodyType<UpdateSlateRequest>;
+export type UpdateSlateMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a slate
+ */
+export const useUpdateSlate = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSlate>>,
+    TError,
+    { slateId: number; data: BodyType<UpdateSlateRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateSlate>>,
+  TError,
+  { slateId: number; data: BodyType<UpdateSlateRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateSlateMutationOptions(options));
+};
+
+/**
+ * @summary Delete a slate
+ */
+export const getDeleteSlateUrl = (slateId: number) => {
+  return `/api/slates/${slateId}`;
+};
+
+export const deleteSlate = async (
+  slateId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteSlateUrl(slateId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSlateMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSlate>>,
+    TError,
+    { slateId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSlate>>,
+  TError,
+  { slateId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteSlate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSlate>>,
+    { slateId: number }
+  > = (props) => {
+    const { slateId } = props ?? {};
+
+    return deleteSlate(slateId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSlateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSlate>>
+>;
+
+export type DeleteSlateMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a slate
+ */
+export const useDeleteSlate = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSlate>>,
+    TError,
+    { slateId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSlate>>,
+  TError,
+  { slateId: number },
+  TContext
+> => {
+  return useMutation(getDeleteSlateMutationOptions(options));
+};
 
 /**
  * @summary Get game by ID
@@ -564,7 +1255,7 @@ export const getGetGameQueryKey = (gameId: number) => {
 
 export const getGetGameQueryOptions = <
   TData = Awaited<ReturnType<typeof getGame>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
 >(
   gameId: number,
   options?: {
@@ -593,7 +1284,7 @@ export const getGetGameQueryOptions = <
 export type GetGameQueryResult = NonNullable<
   Awaited<ReturnType<typeof getGame>>
 >;
-export type GetGameQueryError = ErrorType<unknown>;
+export type GetGameQueryError = ErrorType<ErrorResponse>;
 
 /**
  * @summary Get game by ID
@@ -601,7 +1292,7 @@ export type GetGameQueryError = ErrorType<unknown>;
 
 export function useGetGame<
   TData = Awaited<ReturnType<typeof getGame>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
 >(
   gameId: number,
   options?: {
@@ -617,6 +1308,177 @@ export function useGetGame<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Update a game
+ */
+export const getUpdateGameUrl = (gameId: number) => {
+  return `/api/games/${gameId}`;
+};
+
+export const updateGame = async (
+  gameId: number,
+  updateGameRequest: UpdateGameRequest,
+  options?: RequestInit,
+): Promise<Game> => {
+  return customFetch<Game>(getUpdateGameUrl(gameId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateGameRequest),
+  });
+};
+
+export const getUpdateGameMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateGame>>,
+    TError,
+    { gameId: number; data: BodyType<UpdateGameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateGame>>,
+  TError,
+  { gameId: number; data: BodyType<UpdateGameRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateGame"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateGame>>,
+    { gameId: number; data: BodyType<UpdateGameRequest> }
+  > = (props) => {
+    const { gameId, data } = props ?? {};
+
+    return updateGame(gameId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateGameMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateGame>>
+>;
+export type UpdateGameMutationBody = BodyType<UpdateGameRequest>;
+export type UpdateGameMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a game
+ */
+export const useUpdateGame = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateGame>>,
+    TError,
+    { gameId: number; data: BodyType<UpdateGameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateGame>>,
+  TError,
+  { gameId: number; data: BodyType<UpdateGameRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateGameMutationOptions(options));
+};
+
+/**
+ * @summary Delete a game
+ */
+export const getDeleteGameUrl = (gameId: number) => {
+  return `/api/games/${gameId}`;
+};
+
+export const deleteGame = async (
+  gameId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteGameUrl(gameId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteGameMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteGame>>,
+    TError,
+    { gameId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteGame>>,
+  TError,
+  { gameId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteGame"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteGame>>,
+    { gameId: number }
+  > = (props) => {
+    const { gameId } = props ?? {};
+
+    return deleteGame(gameId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteGameMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteGame>>
+>;
+
+export type DeleteGameMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a game
+ */
+export const useDeleteGame = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteGame>>,
+    TError,
+    { gameId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteGame>>,
+  TError,
+  { gameId: number },
+  TContext
+> => {
+  return useMutation(getDeleteGameMutationOptions(options));
+};
 
 /**
  * @summary Submit a lineup
@@ -1340,6 +2202,7 @@ export function useGetLeague<
 }
 
 /**
+ * Requires X-Admin-Secret header matching server ADMIN_SECRET env var.
  * @summary Finalize a game and compute scores
  */
 export const getFinalizeGameUrl = () => {

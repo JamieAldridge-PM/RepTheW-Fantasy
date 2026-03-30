@@ -65,6 +65,76 @@ export const GetPlayersResponseItem = zod.object({
 export const GetPlayersResponse = zod.array(GetPlayersResponseItem);
 
 /**
+ * @summary Create a player
+ */
+export const CreatePlayerBody = zod.object({
+  name: zod.string(),
+  team: zod.string(),
+  position: zod.enum(["G", "F", "C"]),
+});
+
+/**
+ * @summary Get player by ID
+ */
+export const GetPlayerParams = zod.object({
+  playerId: zod.coerce.number(),
+});
+
+export const GetPlayerResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  team: zod.string(),
+  position: zod.string(),
+  isActive: zod.boolean(),
+});
+
+/**
+ * @summary Update a player
+ */
+export const UpdatePlayerParams = zod.object({
+  playerId: zod.coerce.number(),
+});
+
+export const UpdatePlayerBody = zod.object({
+  name: zod.string().optional(),
+  team: zod.string().optional(),
+  position: zod.enum(["G", "F", "C"]).optional(),
+  isActive: zod.boolean().optional(),
+});
+
+export const UpdatePlayerResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  team: zod.string(),
+  position: zod.string(),
+  isActive: zod.boolean(),
+});
+
+/**
+ * @summary Delete a player
+ */
+export const DeletePlayerParams = zod.object({
+  playerId: zod.coerce.number(),
+});
+
+/**
+ * @summary Create a game
+ */
+export const CreateGameBody = zod.object({
+  homeTeam: zod.string(),
+  awayTeam: zod.string(),
+  tipOffAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Create a slate
+ */
+export const CreateSlateBody = zod.object({
+  gameDate: zod.string().describe("Date in YYYY-MM-DD format"),
+  gameIds: zod.array(zod.number()),
+});
+
+/**
  * @summary Get today's slate with games
  */
 export const GetTodaySlateResponse = zod.object({
@@ -105,6 +175,40 @@ export const GetSlateResponse = zod.object({
 });
 
 /**
+ * @summary Update a slate
+ */
+export const UpdateSlateParams = zod.object({
+  slateId: zod.coerce.number(),
+});
+
+export const UpdateSlateBody = zod.object({
+  gameDate: zod.string().optional().describe("Date in YYYY-MM-DD format"),
+  gameIds: zod.array(zod.number()).optional(),
+});
+
+export const UpdateSlateResponse = zod.object({
+  id: zod.number(),
+  gameDate: zod.string(),
+  games: zod.array(
+    zod.object({
+      id: zod.number(),
+      homeTeam: zod.string(),
+      awayTeam: zod.string(),
+      tipOffAt: zod.coerce.date(),
+      lockedAt: zod.coerce.date().nullish(),
+      status: zod.enum(["scheduled", "live", "final"]),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a slate
+ */
+export const DeleteSlateParams = zod.object({
+  slateId: zod.coerce.number(),
+});
+
+/**
  * @summary Get game by ID
  */
 export const GetGameParams = zod.object({
@@ -118,6 +222,37 @@ export const GetGameResponse = zod.object({
   tipOffAt: zod.coerce.date(),
   lockedAt: zod.coerce.date().nullish(),
   status: zod.enum(["scheduled", "live", "final"]),
+});
+
+/**
+ * @summary Update a game
+ */
+export const UpdateGameParams = zod.object({
+  gameId: zod.coerce.number(),
+});
+
+export const UpdateGameBody = zod.object({
+  homeTeam: zod.string().optional(),
+  awayTeam: zod.string().optional(),
+  tipOffAt: zod.coerce.date().optional(),
+  lockedAt: zod.coerce.date().nullish(),
+  status: zod.enum(["scheduled", "live", "final"]).optional(),
+});
+
+export const UpdateGameResponse = zod.object({
+  id: zod.number(),
+  homeTeam: zod.string(),
+  awayTeam: zod.string(),
+  tipOffAt: zod.coerce.date(),
+  lockedAt: zod.coerce.date().nullish(),
+  status: zod.enum(["scheduled", "live", "final"]),
+});
+
+/**
+ * @summary Delete a game
+ */
+export const DeleteGameParams = zod.object({
+  gameId: zod.coerce.number(),
 });
 
 /**
@@ -296,8 +431,13 @@ export const GetLeagueResponse = zod.object({
 });
 
 /**
+ * Requires X-Admin-Secret header matching server ADMIN_SECRET env var.
  * @summary Finalize a game and compute scores
  */
+export const FinalizeGameHeader = zod.object({
+  "X-Admin-Secret": zod.string().describe("Admin authorization secret"),
+});
+
 export const FinalizeGameBody = zod.object({
   gameId: zod.number(),
   statLines: zod.array(

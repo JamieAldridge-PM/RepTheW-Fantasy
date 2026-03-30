@@ -6,7 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./createGameRequest";
 export * from "./createLeagueRequest";
+export * from "./createPlayerRequest";
+export * from "./createPlayerRequestPosition";
+export * from "./createSlateRequest";
 export * from "./createUserRequest";
 export * from "./errorResponse";
 export * from "./finalizeGameRequest";
@@ -32,4 +36,9 @@ export * from "./playerStatLine";
 export * from "./slateWithGames";
 export * from "./statLineInput";
 export * from "./submitLineupRequest";
+export * from "./updateGameRequest";
+export * from "./updateGameRequestStatus";
+export * from "./updatePlayerRequest";
+export * from "./updatePlayerRequestPosition";
+export * from "./updateSlateRequest";
 export * from "./user";

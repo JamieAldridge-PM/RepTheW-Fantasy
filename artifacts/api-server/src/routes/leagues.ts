@@ -5,7 +5,7 @@ import {
   leagueMembersTable,
   usersTable,
 } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 
 function generateInviteCode(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -75,12 +75,25 @@ router.get("/leagues/mine", async (req, res) => {
     }
 
     const leagueIds = memberships.map((m) => m.leagueId);
+
+    // Fetch ALL leagues the user belongs to
     const leagues = await db
       .select()
       .from(leaguesTable)
-      .where(eq(leaguesTable.id, leagueIds[0]));
+      .where(inArray(leaguesTable.id, leagueIds));
 
-    res.json(leagues.map((l) => ({ ...l, memberCount: 1 })));
+    // Get member counts for each league
+    const memberCounts = await db
+      .select({ leagueId: leagueMembersTable.leagueId })
+      .from(leagueMembersTable)
+      .where(inArray(leagueMembersTable.leagueId, leagueIds));
+
+    const countMap = new Map<number, number>();
+    for (const m of memberCounts) {
+      countMap.set(m.leagueId, (countMap.get(m.leagueId) ?? 0) + 1);
+    }
+
+    res.json(leagues.map((l) => ({ ...l, memberCount: countMap.get(l.id) ?? 1 })));
   } catch (err) {
     req.log.error({ err }, "Failed to get leagues");
     res.status(500).json({ error: "Internal server error" });
@@ -119,7 +132,11 @@ router.post("/leagues/join/:inviteCode", async (req, res) => {
       );
 
     if (existing.length > 0) {
-      return res.json({ ...league, memberCount: 1 });
+      const members = await db
+        .select()
+        .from(leagueMembersTable)
+        .where(eq(leagueMembersTable.leagueId, league.id));
+      return res.json({ ...league, memberCount: members.length });
     }
 
     await db.insert(leagueMembersTable).values({ leagueId: league.id, userId });

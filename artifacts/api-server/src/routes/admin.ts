@@ -7,8 +7,24 @@ import {
   lineupsTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
+import type { Request, Response, NextFunction } from "express";
 
 const router: IRouter = Router();
+
+// Admin authentication middleware — requires X-Admin-Secret header
+const ADMIN_SECRET = process.env.ADMIN_SECRET;
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!ADMIN_SECRET) {
+    // If no secret is configured, reject all admin requests for safety
+    return res.status(403).json({ error: "Admin access is not configured" });
+  }
+  const provided = req.headers["x-admin-secret"];
+  if (!provided || provided !== ADMIN_SECRET) {
+    return res.status(403).json({ error: "Forbidden: invalid admin secret" });
+  }
+  next();
+}
 
 function computeFantasyScore(stats: {
   pts: number;
@@ -36,7 +52,7 @@ function computeFantasyScore(stats: {
   return Math.round(score * 100) / 100;
 }
 
-router.post("/admin/finalize-game", async (req, res) => {
+router.post("/admin/finalize-game", requireAdmin, async (req, res) => {
   try {
     const { gameId, statLines } = req.body;
 
@@ -55,7 +71,14 @@ router.post("/admin/finalize-game", async (req, res) => {
     // Write stat lines and compute fantasy scores
     for (const statLine of statLines) {
       const { playerId, pts, reb, ast, stl, blk, tov } = statLine;
-      const fantasyScore = computeFantasyScore({ pts, reb, ast, stl, blk, tov });
+      const fantasyScore = computeFantasyScore({
+        pts: pts ?? 0,
+        reb: reb ?? 0,
+        ast: ast ?? 0,
+        stl: stl ?? 0,
+        blk: blk ?? 0,
+        tov: tov ?? 0,
+      });
 
       await db
         .insert(playerStatLinesTable)

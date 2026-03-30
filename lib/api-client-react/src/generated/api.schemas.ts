@@ -178,6 +178,72 @@ export interface FinalizeGameResponse {
   lineupsUpdated: number;
 }
 
+export type CreatePlayerRequestPosition =
+  (typeof CreatePlayerRequestPosition)[keyof typeof CreatePlayerRequestPosition];
+
+export const CreatePlayerRequestPosition = {
+  G: "G",
+  F: "F",
+  C: "C",
+} as const;
+
+export interface CreatePlayerRequest {
+  name: string;
+  team: string;
+  position: CreatePlayerRequestPosition;
+}
+
+export type UpdatePlayerRequestPosition =
+  (typeof UpdatePlayerRequestPosition)[keyof typeof UpdatePlayerRequestPosition];
+
+export const UpdatePlayerRequestPosition = {
+  G: "G",
+  F: "F",
+  C: "C",
+} as const;
+
+export interface UpdatePlayerRequest {
+  name?: string;
+  team?: string;
+  position?: UpdatePlayerRequestPosition;
+  isActive?: boolean;
+}
+
+export interface CreateGameRequest {
+  homeTeam: string;
+  awayTeam: string;
+  tipOffAt: string;
+}
+
+export type UpdateGameRequestStatus =
+  (typeof UpdateGameRequestStatus)[keyof typeof UpdateGameRequestStatus];
+
+export const UpdateGameRequestStatus = {
+  scheduled: "scheduled",
+  live: "live",
+  final: "final",
+} as const;
+
+export interface UpdateGameRequest {
+  homeTeam?: string;
+  awayTeam?: string;
+  tipOffAt?: string;
+  lockedAt?: string | null;
+  status?: UpdateGameRequestStatus;
+}
+
+export interface CreateSlateRequest {
+  /** Date in YYYY-MM-DD format */
+  gameDate: string;
+  gameIds: number[];
+}
+
+export interface UpdateSlateRequest {
+  /** Date in YYYY-MM-DD format */
+  gameDate?: string;
+  gameIds?: number[];
+}
+
 export type GetPlayersParams = {
   gameId?: number;
   team?: string;

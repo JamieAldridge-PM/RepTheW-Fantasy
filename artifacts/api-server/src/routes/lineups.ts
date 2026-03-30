@@ -8,7 +8,7 @@ import {
   gamesTable,
   playerStatLinesTable,
 } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -35,14 +35,12 @@ router.post("/lineups", async (req, res) => {
       return res.status(400).json({ error: "You already have a lineup for this slate" });
     }
 
-    // Validate all games are not locked
+    // Validate ALL picked games are not locked/live/final
     const gameIds: number[] = [...new Set(picks.map((p: { gameId: number }) => p.gameId))];
     const games = await db
       .select()
       .from(gamesTable)
-      .where(
-        eq(gamesTable.id, gameIds[0])
-      );
+      .where(inArray(gamesTable.id, gameIds));
 
     for (const game of games) {
       if (game.status !== "scheduled") {
@@ -132,13 +130,17 @@ router.get("/lineups/today", async (req, res) => {
       .innerJoin(playersTable, eq(lineupPicksTable.playerId, playersTable.id))
       .where(eq(lineupPicksTable.lineupId, lineup.id));
 
-    // Get stat lines
-    const statLines = await db
-      .select()
-      .from(playerStatLinesTable)
-      .where(eq(playerStatLinesTable.gameId, picks[0]?.gameId ?? 0));
+    // Get stat lines for ALL unique game IDs in this lineup
+    const pickGameIds = [...new Set(picks.map((p) => p.gameId))];
+    const statLines = pickGameIds.length > 0
+      ? await db
+          .select()
+          .from(playerStatLinesTable)
+          .where(inArray(playerStatLinesTable.gameId, pickGameIds))
+      : [];
 
-    const statMap = new Map(statLines.map((s) => [s.playerId, s]));
+    // Key by (playerId, gameId) pair for accurate lookup
+    const statMap = new Map(statLines.map((s) => [`${s.playerId}-${s.gameId}`, s]));
 
     const picksWithData = picks.map((pick) => ({
       id: pick.id,
@@ -154,7 +156,7 @@ router.get("/lineups/today", async (req, res) => {
         position: pick.playerPosition,
         isActive: true,
       },
-      statLine: statMap.get(pick.playerId) ?? null,
+      statLine: statMap.get(`${pick.playerId}-${pick.gameId}`) ?? null,
     }));
 
     res.json({ ...lineup, picks: picksWithData });
