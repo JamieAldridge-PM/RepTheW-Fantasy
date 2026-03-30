@@ -503,12 +503,12 @@ export const UpdateStatsBody = zod.object({
   statLines: zod.array(
     zod.object({
       playerId: zod.number(),
-      pts: zod.number(),
-      reb: zod.number(),
-      ast: zod.number(),
-      stl: zod.number(),
-      blk: zod.number(),
-      tov: zod.number(),
+      pts: zod.number().optional(),
+      reb: zod.number().optional(),
+      ast: zod.number().optional(),
+      stl: zod.number().optional(),
+      blk: zod.number().optional(),
+      tov: zod.number().optional(),
     }),
   ),
 });
@@ -533,12 +533,12 @@ export const FinalizeGameBody = zod.object({
   statLines: zod.array(
     zod.object({
       playerId: zod.number(),
-      pts: zod.number(),
-      reb: zod.number(),
-      ast: zod.number(),
-      stl: zod.number(),
-      blk: zod.number(),
-      tov: zod.number(),
+      pts: zod.number().optional(),
+      reb: zod.number().optional(),
+      ast: zod.number().optional(),
+      stl: zod.number().optional(),
+      blk: zod.number().optional(),
+      tov: zod.number().optional(),
     }),
   ),
 });

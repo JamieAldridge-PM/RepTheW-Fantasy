@@ -1169,12 +1169,6 @@ components:
           type: integer
       required:
         - playerId
-        - pts
-        - reb
-        - ast
-        - stl
-        - blk
-        - tov
 
     FinalizeGameResponse:
       type: object

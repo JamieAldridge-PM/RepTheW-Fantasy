@@ -177,12 +177,12 @@ export interface JoinLeagueRequest {
 
 export interface StatLineInput {
   playerId: number;
-  pts: number;
-  reb: number;
-  ast: number;
-  stl: number;
-  blk: number;
-  tov: number;
+  pts?: number;
+  reb?: number;
+  ast?: number;
+  stl?: number;
+  blk?: number;
+  tov?: number;
 }
 
 export interface UpdateStatsRequest {

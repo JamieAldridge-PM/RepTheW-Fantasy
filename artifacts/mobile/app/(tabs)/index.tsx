@@ -149,7 +149,7 @@ export default function HomeScreen() {
   const hasLiveGame = slate?.games.some((g) => g.status === "live") ?? false;
 
   const totalScoreDisplay =
-    existingLineup?.totalScore != null && existingLineup.totalScore !== "0"
+    existingLineup?.totalScore != null && (hasLiveGame || slate?.games.some((g) => g.status === "final"))
       ? parseFloat(existingLineup.totalScore).toFixed(1)
       : null;
 

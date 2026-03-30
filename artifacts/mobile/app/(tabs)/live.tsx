@@ -9,9 +9,11 @@ import {
 import type { LineupWithPicks } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Platform,
   ScrollView,
   StyleSheet,
@@ -53,6 +55,37 @@ const POSITION_COLOR: Record<string, string> = {
   F: "#2E7D32",
   C: "#7B1FA2",
 };
+
+function PulsingDot() {
+  const anim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, {
+          toValue: 0.2,
+          duration: 700,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(anim, {
+          toValue: 1,
+          duration: 700,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [anim]);
+
+  return (
+    <Animated.View
+      style={[styles.liveDot, { opacity: anim }]}
+    />
+  );
+}
 
 function StatPill({
   label,
@@ -216,7 +249,7 @@ export default function LiveScreen() {
           <Text style={[styles.headerTitle, { color: colors.text }]}>Live</Text>
           {hasLiveGame && (
             <View style={styles.liveIndicator}>
-              <View style={styles.liveDot} />
+              <PulsingDot />
               <Text style={styles.liveText}>LIVE</Text>
             </View>
           )}
