@@ -1,5 +1,11 @@
 import { Feather } from "@expo/vector-icons";
-import { ApiError, getTodaySlate, getGetTodaySlateQueryKey } from "@workspace/api-client-react";
+import {
+  ApiError,
+  getTodaySlate,
+  getGetTodaySlateQueryKey,
+  getTodayLineup,
+  getGetTodayLineupQueryKey,
+} from "@workspace/api-client-react";
 import type { SlateWithGames } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -18,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
+import { useLockCountdown } from "@/hooks/useLockCountdown";
 
 const FULL_TEAM: Record<string, string> = {
   ATL: "Atlanta Dream",
@@ -39,13 +46,25 @@ function formatTipOff(iso: string): string {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function GameCard({ game, colors }: { game: SlateWithGames["games"][number]; colors: typeof Colors.light }) {
+function GameCard({
+  game,
+  colors,
+  onPress,
+}: {
+  game: SlateWithGames["games"][number];
+  colors: typeof Colors.light;
+  onPress: () => void;
+}) {
   const tipOff = formatTipOff(game.tipOffAt);
   const isLive = game.status === "live";
   const isFinal = game.status === "final";
 
   return (
-    <View style={[styles.gameCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <TouchableOpacity
+      style={[styles.gameCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
       <View style={styles.gameTeams}>
         <View style={styles.teamSide}>
           <Text style={[styles.teamAbbr, { color: colors.text }]}>{game.awayTeam}</Text>
@@ -77,8 +96,13 @@ function GameCard({ game, colors }: { game: SlateWithGames["games"][number]; col
         <Text style={[styles.gameFooterText, { color: colors.textSecondary }]}>
           {isFinal ? "Game over" : isLive ? "In progress" : `Tip-off at ${tipOff}`}
         </Text>
+        {!isFinal && !isLive && (
+          <View style={styles.gameFooterRight}>
+            <Text style={[styles.pickHint, { color: Colors.primary }]}>Pick players →</Text>
+          </View>
+        )}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -90,7 +114,7 @@ export default function HomeScreen() {
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const { user } = useUser();
 
-  const { data: slate, isLoading, isError, refetch } = useQuery({
+  const { data: slate, isLoading: slateLoading, isError, refetch } = useQuery({
     queryKey: getGetTodaySlateQueryKey(),
     queryFn: async () => {
       try {
@@ -102,6 +126,28 @@ export default function HomeScreen() {
     },
     retry: false,
   });
+
+  const { data: existingLineup } = useQuery({
+    queryKey: getGetTodayLineupQueryKey({ userId: user?.userId ?? 0 }),
+    queryFn: async () => {
+      try {
+        return await getTodayLineup({ userId: user!.userId });
+      } catch (err: unknown) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled: !!user?.userId && !!slate,
+    retry: false,
+  });
+
+  const tipOffTimes = slate?.games
+    .filter((g) => g.status === "scheduled")
+    .map((g) => g.tipOffAt) ?? [];
+
+  const { isLocked, label: countdownLabel } = useLockCountdown(tipOffTimes);
+
+  const hasPicked = !!existingLineup;
 
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
@@ -122,7 +168,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {isLoading ? (
+      {slateLoading ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>
@@ -144,6 +190,43 @@ export default function HomeScreen() {
         </View>
       ) : (
         <>
+          {hasPicked ? (
+            <View style={[styles.pickStatusBanner, { backgroundColor: "#16A34A" }]}>
+              <Feather name="check-circle" size={18} color="#FFFFFF" />
+              <View style={styles.pickStatusText}>
+                <Text style={styles.pickStatusTitle}>You're in the game!</Text>
+                <Text style={styles.pickStatusSub}>Your lineup is locked. Check your picks tab for the score.</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.pickStatusBanner, { backgroundColor: isLocked ? colors.card : Colors.primary }]}>
+              {isLocked ? (
+                <>
+                  <Feather name="lock" size={18} color={colors.textSecondary} />
+                  <View style={styles.pickStatusText}>
+                    <Text style={[styles.pickStatusTitle, { color: colors.text }]}>Picks are locked</Text>
+                    <Text style={[styles.pickStatusSub, { color: colors.textSecondary }]}>
+                      Games are already underway. Pick again next game day.
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Feather name="clock" size={18} color="#FFFFFF" />
+                  <View style={styles.pickStatusText}>
+                    <Text style={styles.pickStatusTitle}>
+                      {countdownLabel || "Pick your 5 players"}
+                    </Text>
+                    <Text style={styles.pickStatusSub}>Select 5 players before tip-off</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => router.push("/(tabs)/picks")} style={styles.pickNowBtn}>
+                    <Text style={styles.pickNowText}>Pick Now</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          )}
+
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
               {slate.games.length} GAME{slate.games.length !== 1 ? "S" : ""} ON THE SLATE
@@ -151,22 +234,29 @@ export default function HomeScreen() {
           </View>
 
           {slate.games.map((game) => (
-            <GameCard key={game.id} game={game} colors={colors} />
+            <GameCard
+              key={game.id}
+              game={game}
+              colors={colors}
+              onPress={() => router.push("/(tabs)/picks")}
+            />
           ))}
 
-          <TouchableOpacity
-            style={styles.picksCta}
-            onPress={() => router.push("/(tabs)/picks")}
-            activeOpacity={0.87}
-          >
-            <View style={styles.picksCtaInner}>
-              <View>
-                <Text style={styles.picksCtaTitle}>Build Your Lineup</Text>
-                <Text style={styles.picksCtaSub}>Pick 5 players · Lock before tip-off</Text>
+          {!hasPicked && !isLocked && (
+            <TouchableOpacity
+              style={styles.picksCta}
+              onPress={() => router.push("/(tabs)/picks")}
+              activeOpacity={0.87}
+            >
+              <View style={styles.picksCtaInner}>
+                <View>
+                  <Text style={styles.picksCtaTitle}>Build Your Lineup</Text>
+                  <Text style={styles.picksCtaSub}>Pick 5 players · Lock before tip-off</Text>
+                </View>
+                <Feather name="arrow-right" size={20} color="#FFFFFF" />
               </View>
-              <Feather name="arrow-right" size={20} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
+            </TouchableOpacity>
+          )}
         </>
       )}
     </ScrollView>
@@ -204,6 +294,38 @@ const styles = StyleSheet.create({
   greetingText: {
     fontSize: 13,
     fontFamily: "Inter_500Medium",
+  },
+  pickStatusBanner: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 14,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  pickStatusText: { flex: 1 },
+  pickStatusTitle: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+  },
+  pickStatusSub: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  pickNowBtn: {
+    backgroundColor: "rgba(255,255,255,0.25)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  pickNowText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
   },
   sectionHeader: {
     paddingHorizontal: 20,
@@ -286,6 +408,14 @@ const styles = StyleSheet.create({
   gameFooterText: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
+    flex: 1,
+  },
+  gameFooterRight: {
+    marginLeft: "auto",
+  },
+  pickHint: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
   },
   picksCta: {
     marginHorizontal: 20,

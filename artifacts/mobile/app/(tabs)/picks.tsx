@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
 import PlayerPickerModal from "@/components/PlayerPickerModal";
+import { useLockCountdown } from "@/hooks/useLockCountdown";
 
 type SlotPosition = "G" | "F" | "C";
 
@@ -68,7 +69,15 @@ export default function PicksScreen() {
 
   const { data: slate, isLoading: slateLoading } = useQuery({
     queryKey: getGetTodaySlateQueryKey(),
-    queryFn: getTodaySlate,
+    queryFn: async () => {
+      try {
+        return await getTodaySlate();
+      } catch (err: unknown) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
+    },
+    retry: false,
   });
 
   const { data: existingLineup, isLoading: lineupLoading } = useQuery({
@@ -84,6 +93,12 @@ export default function PicksScreen() {
     enabled: !!user?.userId,
     retry: false,
   });
+
+  const tipOffTimes = slate?.games
+    .filter((g) => g.status === "scheduled")
+    .map((g) => g.tipOffAt) ?? [];
+
+  const { isLocked, label: countdownLabel } = useLockCountdown(tipOffTimes);
 
   const { mutate: submit, isPending: submitting } = useMutation({
     mutationFn: () => {
@@ -110,6 +125,7 @@ export default function PicksScreen() {
 
   const filledCount = slots.filter((s) => s.player !== null).length;
   const allFilled = filledCount === 5;
+  const canSubmit = allFilled && !isLocked;
   const selectedPlayerIds = slots.map((s) => s.player?.id ?? -1).filter((id) => id !== -1);
 
   const handleSelectPlayer = (player: Player) => {
@@ -127,7 +143,7 @@ export default function PicksScreen() {
   };
 
   const handleSubmit = () => {
-    if (!allFilled) return;
+    if (!canSubmit) return;
     Alert.alert(
       "Lock in your lineup?",
       "You won't be able to change your picks after locking.",
@@ -158,8 +174,8 @@ export default function PicksScreen() {
           <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
           <Text style={[styles.headerSub, { color: colors.textSecondary }]}>Lineup locked in</Text>
         </View>
-        <View style={[styles.lockedBanner, { backgroundColor: Colors.primary }]}>
-          <Feather name="lock" size={20} color="#FFFFFF" />
+        <View style={[styles.lockedBanner, { backgroundColor: "#16A34A" }]}>
+          <Feather name="check-circle" size={20} color="#FFFFFF" />
           <View>
             <Text style={styles.lockedTitle}>You're in the game!</Text>
             <Text style={styles.lockedSub}>Your picks are locked. Check the Live tab for your score.</Text>
@@ -208,6 +224,27 @@ export default function PicksScreen() {
     );
   }
 
+  if (isLocked) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 34 : 100 }}
+      >
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
+          <Text style={[styles.headerSub, { color: colors.textSecondary }]}>Picks are locked</Text>
+        </View>
+        <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="lock" size={40} color={colors.textSecondary} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>Picks are locked</Text>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            Games are already underway. You can no longer submit a lineup for today. Come back next game day!
+          </Text>
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <>
       <ScrollView
@@ -220,6 +257,13 @@ export default function PicksScreen() {
             {filledCount}/5 players selected
           </Text>
         </View>
+
+        {countdownLabel ? (
+          <View style={[styles.countdownBar, { backgroundColor: Colors.primary }]}>
+            <Feather name="clock" size={14} color="#FFFFFF" />
+            <Text style={styles.countdownText}>{countdownLabel}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.progressRow}>
           {slots.map((_, i) => (
@@ -302,9 +346,9 @@ export default function PicksScreen() {
 
       <View style={[styles.submitBar, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity
-          style={[styles.submitButton, !allFilled && styles.submitButtonDisabled]}
+          style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
           onPress={handleSubmit}
-          disabled={!allFilled || submitting}
+          disabled={!canSubmit || submitting}
           activeOpacity={0.87}
         >
           {submitting ? (
@@ -323,7 +367,7 @@ export default function PicksScreen() {
       {openSlotIdx !== null && (
         <PlayerPickerModal
           visible
-          position={slots[openSlotIdx].position}
+          position={slots[openSlotIdx]!.position}
           selectedPlayerIds={selectedPlayerIds}
           onSelect={handleSelectPlayer}
           onClose={() => setOpenSlotIdx(null)}
@@ -349,6 +393,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_400Regular",
     marginTop: 2,
+  },
+  countdownBar: {
+    marginHorizontal: 20,
+    marginBottom: 16,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  countdownText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
   },
   progressRow: {
     flexDirection: "row",
