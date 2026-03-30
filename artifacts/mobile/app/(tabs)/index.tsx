@@ -95,7 +95,7 @@ export default function HomeScreen() {
     queryFn: async () => {
       try {
         return await getTodaySlate();
-      } catch (err) {
+      } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;
       }

@@ -1,11 +1,41 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { slatesTable, gamesTable } from "@workspace/db";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, and, gte, lte } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-router.get("/slates/today", async (req, res) => {
+router.get("/slates", async (req, res): Promise<void> => {
+  try {
+    const { from, to } = req.query as { from?: string; to?: string };
+
+    const conditions = [];
+
+    if (from) conditions.push(gte(slatesTable.gameDate, from));
+    if (to) conditions.push(lte(slatesTable.gameDate, to));
+
+    const slates = conditions.length > 0
+      ? await db.select().from(slatesTable).where(and(...conditions))
+      : await db.select().from(slatesTable);
+
+    const results = await Promise.all(
+      slates.map(async (slate) => {
+        const gameIds = (slate.gameIds as number[]) || [];
+        const games = gameIds.length > 0
+          ? await db.select().from(gamesTable).where(inArray(gamesTable.id, gameIds))
+          : [];
+        return { ...slate, games };
+      })
+    );
+
+    res.json(results);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get slates");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/slates/today", async (req, res): Promise<void> => {
   try {
     const today = new Date().toISOString().split("T")[0];
 
@@ -15,7 +45,8 @@ router.get("/slates/today", async (req, res) => {
       .where(eq(slatesTable.gameDate, today));
 
     if (slates.length === 0) {
-      return res.status(404).json({ error: "No slate for today" });
+      res.status(404).json({ error: "No slate for today" });
+      return;
     }
 
     const slate = slates[0];
@@ -36,11 +67,12 @@ router.get("/slates/today", async (req, res) => {
   }
 });
 
-router.get("/slates/:slateId", async (req, res) => {
+router.get("/slates/:slateId", async (req, res): Promise<void> => {
   try {
     const slateId = parseInt(req.params.slateId);
     if (isNaN(slateId)) {
-      return res.status(400).json({ error: "Invalid slate ID" });
+      res.status(400).json({ error: "Invalid slate ID" });
+      return;
     }
 
     const slates = await db
@@ -49,7 +81,8 @@ router.get("/slates/:slateId", async (req, res) => {
       .where(eq(slatesTable.id, slateId));
 
     if (slates.length === 0) {
-      return res.status(404).json({ error: "Slate not found" });
+      res.status(404).json({ error: "Slate not found" });
+      return;
     }
 
     const slate = slates[0];
@@ -70,17 +103,18 @@ router.get("/slates/:slateId", async (req, res) => {
   }
 });
 
-router.post("/slates", async (req, res) => {
+router.post("/slates", async (req, res): Promise<void> => {
   try {
     const { gameDate, gameIds } = req.body;
 
     if (!gameDate || !gameIds || !Array.isArray(gameIds)) {
-      return res.status(400).json({ error: "gameDate and gameIds[] are required" });
+      res.status(400).json({ error: "gameDate and gameIds[] are required" });
+      return;
     }
 
-    // Validate date format (YYYY-MM-DD)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(gameDate)) {
-      return res.status(400).json({ error: "gameDate must be in YYYY-MM-DD format" });
+      res.status(400).json({ error: "gameDate must be in YYYY-MM-DD format" });
+      return;
     }
 
     const slates = await db
@@ -88,7 +122,6 @@ router.post("/slates", async (req, res) => {
       .values({ gameDate, gameIds })
       .returning();
 
-    // Return with games populated
     const games =
       gameIds.length > 0
         ? await db.select().from(gamesTable).where(inArray(gamesTable.id, gameIds))
@@ -101,11 +134,12 @@ router.post("/slates", async (req, res) => {
   }
 });
 
-router.put("/slates/:slateId", async (req, res) => {
+router.put("/slates/:slateId", async (req, res): Promise<void> => {
   try {
     const slateId = parseInt(req.params.slateId);
     if (isNaN(slateId)) {
-      return res.status(400).json({ error: "Invalid slate ID" });
+      res.status(400).json({ error: "Invalid slate ID" });
+      return;
     }
 
     const { gameDate, gameIds } = req.body;
@@ -113,19 +147,22 @@ router.put("/slates/:slateId", async (req, res) => {
 
     if (gameDate !== undefined) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(gameDate)) {
-        return res.status(400).json({ error: "gameDate must be in YYYY-MM-DD format" });
+        res.status(400).json({ error: "gameDate must be in YYYY-MM-DD format" });
+        return;
       }
       updates.gameDate = gameDate;
     }
     if (gameIds !== undefined) {
       if (!Array.isArray(gameIds)) {
-        return res.status(400).json({ error: "gameIds must be an array" });
+        res.status(400).json({ error: "gameIds must be an array" });
+        return;
       }
       updates.gameIds = gameIds;
     }
 
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ error: "No fields to update" });
+      res.status(400).json({ error: "No fields to update" });
+      return;
     }
 
     const updated = await db
@@ -135,7 +172,8 @@ router.put("/slates/:slateId", async (req, res) => {
       .returning();
 
     if (updated.length === 0) {
-      return res.status(404).json({ error: "Slate not found" });
+      res.status(404).json({ error: "Slate not found" });
+      return;
     }
 
     const updatedGameIds = (updated[0].gameIds as number[]) || [];
@@ -151,11 +189,12 @@ router.put("/slates/:slateId", async (req, res) => {
   }
 });
 
-router.delete("/slates/:slateId", async (req, res) => {
+router.delete("/slates/:slateId", async (req, res): Promise<void> => {
   try {
     const slateId = parseInt(req.params.slateId);
     if (isNaN(slateId)) {
-      return res.status(400).json({ error: "Invalid slate ID" });
+      res.status(400).json({ error: "Invalid slate ID" });
+      return;
     }
 
     const deleted = await db
@@ -164,7 +203,8 @@ router.delete("/slates/:slateId", async (req, res) => {
       .returning();
 
     if (deleted.length === 0) {
-      return res.status(404).json({ error: "Slate not found" });
+      res.status(404).json({ error: "Slate not found" });
+      return;
     }
 
     res.status(204).send();

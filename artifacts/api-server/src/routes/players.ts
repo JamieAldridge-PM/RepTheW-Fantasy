@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-router.get("/players", async (req, res) => {
+router.get("/players", async (req, res): Promise<void> => {
   try {
     const { position, team } = req.query;
 
@@ -34,11 +34,12 @@ router.get("/players", async (req, res) => {
   }
 });
 
-router.get("/players/:playerId", async (req, res) => {
+router.get("/players/:playerId", async (req, res): Promise<void> => {
   try {
     const playerId = parseInt(req.params.playerId);
     if (isNaN(playerId)) {
-      return res.status(400).json({ error: "Invalid player ID" });
+      res.status(400).json({ error: "Invalid player ID" });
+      return;
     }
 
     const players = await db
@@ -47,7 +48,8 @@ router.get("/players/:playerId", async (req, res) => {
       .where(eq(playersTable.id, playerId));
 
     if (players.length === 0) {
-      return res.status(404).json({ error: "Player not found" });
+      res.status(404).json({ error: "Player not found" });
+      return;
     }
 
     res.json(players[0]);
@@ -57,16 +59,18 @@ router.get("/players/:playerId", async (req, res) => {
   }
 });
 
-router.post("/players", async (req, res) => {
+router.post("/players", async (req, res): Promise<void> => {
   try {
     const { name, team, position } = req.body;
 
     if (!name || !team || !position) {
-      return res.status(400).json({ error: "name, team, and position are required" });
+      res.status(400).json({ error: "name, team, and position are required" });
+      return;
     }
 
     if (!["G", "F", "C"].includes(position)) {
-      return res.status(400).json({ error: "position must be G, F, or C" });
+      res.status(400).json({ error: "position must be G, F, or C" });
+      return;
     }
 
     const players = await db
@@ -81,11 +85,12 @@ router.post("/players", async (req, res) => {
   }
 });
 
-router.put("/players/:playerId", async (req, res) => {
+router.put("/players/:playerId", async (req, res): Promise<void> => {
   try {
     const playerId = parseInt(req.params.playerId);
     if (isNaN(playerId)) {
-      return res.status(400).json({ error: "Invalid player ID" });
+      res.status(400).json({ error: "Invalid player ID" });
+      return;
     }
 
     const { name, team, position, isActive } = req.body;
@@ -95,14 +100,16 @@ router.put("/players/:playerId", async (req, res) => {
     if (team !== undefined) updates.team = team;
     if (position !== undefined) {
       if (!["G", "F", "C"].includes(position)) {
-        return res.status(400).json({ error: "position must be G, F, or C" });
+        res.status(400).json({ error: "position must be G, F, or C" });
+        return;
       }
       updates.position = position;
     }
     if (isActive !== undefined) updates.isActive = isActive;
 
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ error: "No fields to update" });
+      res.status(400).json({ error: "No fields to update" });
+      return;
     }
 
     const updated = await db
@@ -112,7 +119,8 @@ router.put("/players/:playerId", async (req, res) => {
       .returning();
 
     if (updated.length === 0) {
-      return res.status(404).json({ error: "Player not found" });
+      res.status(404).json({ error: "Player not found" });
+      return;
     }
 
     res.json(updated[0]);
@@ -122,11 +130,12 @@ router.put("/players/:playerId", async (req, res) => {
   }
 });
 
-router.delete("/players/:playerId", async (req, res) => {
+router.delete("/players/:playerId", async (req, res): Promise<void> => {
   try {
     const playerId = parseInt(req.params.playerId);
     if (isNaN(playerId)) {
-      return res.status(400).json({ error: "Invalid player ID" });
+      res.status(400).json({ error: "Invalid player ID" });
+      return;
     }
 
     const deleted = await db
@@ -135,7 +144,8 @@ router.delete("/players/:playerId", async (req, res) => {
       .returning();
 
     if (deleted.length === 0) {
-      return res.status(404).json({ error: "Player not found" });
+      res.status(404).json({ error: "Player not found" });
+      return;
     }
 
     res.status(204).send();

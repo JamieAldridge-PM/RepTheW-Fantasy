@@ -26,9 +26,11 @@ import type {
   FinalizeGameRequest,
   FinalizeGameResponse,
   Game,
+  GetGamesParams,
   GetGlobalLeaderboardParams,
   GetMyLeaguesParams,
   GetPlayersParams,
+  GetSlatesParams,
   GetTodayLineupParams,
   HealthStatus,
   JoinLeagueRequest,
@@ -730,6 +732,100 @@ export const useDeletePlayer = <
 };
 
 /**
+ * @summary Get all games
+ */
+export const getGetGamesUrl = (params?: GetGamesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/games?${stringifiedParams}`
+    : `/api/games`;
+};
+
+export const getGames = async (
+  params?: GetGamesParams,
+  options?: RequestInit,
+): Promise<Game[]> => {
+  return customFetch<Game[]>(getGetGamesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetGamesQueryKey = (params?: GetGamesParams) => {
+  return [`/api/games`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetGamesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getGames>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetGamesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGames>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetGamesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getGames>>> = ({
+    signal,
+  }) => getGames(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getGames>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetGamesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getGames>>
+>;
+export type GetGamesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all games
+ */
+
+export function useGetGames<
+  TData = Awaited<ReturnType<typeof getGames>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetGamesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getGames>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetGamesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Create a game
  */
 export const getCreateGameUrl = () => {
@@ -814,6 +910,100 @@ export const useCreateGame = <
 > => {
   return useMutation(getCreateGameMutationOptions(options));
 };
+
+/**
+ * @summary Get all slates
+ */
+export const getGetSlatesUrl = (params?: GetSlatesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/slates?${stringifiedParams}`
+    : `/api/slates`;
+};
+
+export const getSlates = async (
+  params?: GetSlatesParams,
+  options?: RequestInit,
+): Promise<SlateWithGames[]> => {
+  return customFetch<SlateWithGames[]>(getGetSlatesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSlatesQueryKey = (params?: GetSlatesParams) => {
+  return [`/api/slates`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetSlatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSlates>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetSlatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSlates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSlatesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSlates>>> = ({
+    signal,
+  }) => getSlates(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSlates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSlatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSlates>>
+>;
+export type GetSlatesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all slates
+ */
+
+export function useGetSlates<
+  TData = Awaited<ReturnType<typeof getSlates>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetSlatesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSlates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSlatesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Create a slate

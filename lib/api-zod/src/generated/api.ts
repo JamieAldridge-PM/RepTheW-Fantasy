@@ -118,6 +118,24 @@ export const DeletePlayerParams = zod.object({
 });
 
 /**
+ * @summary Get all games
+ */
+export const GetGamesQueryParams = zod.object({
+  date: zod.coerce.string().optional().describe("Filter by date (YYYY-MM-DD)"),
+  status: zod.enum(["scheduled", "live", "final"]).optional(),
+});
+
+export const GetGamesResponseItem = zod.object({
+  id: zod.number(),
+  homeTeam: zod.string(),
+  awayTeam: zod.string(),
+  tipOffAt: zod.coerce.date(),
+  lockedAt: zod.coerce.date().nullish(),
+  status: zod.enum(["scheduled", "live", "final"]),
+});
+export const GetGamesResponse = zod.array(GetGamesResponseItem);
+
+/**
  * @summary Create a game
  */
 export const CreateGameBody = zod.object({
@@ -125,6 +143,33 @@ export const CreateGameBody = zod.object({
   awayTeam: zod.string(),
   tipOffAt: zod.coerce.date(),
 });
+
+/**
+ * @summary Get all slates
+ */
+export const GetSlatesQueryParams = zod.object({
+  from: zod.coerce
+    .string()
+    .optional()
+    .describe("Start date filter (YYYY-MM-DD)"),
+  to: zod.coerce.string().optional().describe("End date filter (YYYY-MM-DD)"),
+});
+
+export const GetSlatesResponseItem = zod.object({
+  id: zod.number(),
+  gameDate: zod.string(),
+  games: zod.array(
+    zod.object({
+      id: zod.number(),
+      homeTeam: zod.string(),
+      awayTeam: zod.string(),
+      tipOffAt: zod.coerce.date(),
+      lockedAt: zod.coerce.date().nullish(),
+      status: zod.enum(["scheduled", "live", "final"]),
+    }),
+  ),
+});
+export const GetSlatesResponse = zod.array(GetSlatesResponseItem);
 
 /**
  * @summary Create a slate

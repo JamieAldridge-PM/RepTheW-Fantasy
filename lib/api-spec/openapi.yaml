@@ -204,6 +204,30 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   /games:
+    get:
+      operationId: getGames
+      tags: [games]
+      summary: Get all games
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+          description: Filter by date (YYYY-MM-DD)
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [scheduled, live, final]
+      responses:
+        "200":
+          description: List of games
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Game"
     post:
       operationId: createGame
       tags: [games]
@@ -229,6 +253,30 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   /slates:
+    get:
+      operationId: getSlates
+      tags: [slates]
+      summary: Get all slates
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Start date filter (YYYY-MM-DD)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: End date filter (YYYY-MM-DD)
+      responses:
+        "200":
+          description: List of slates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlateWithGames"
     post:
       operationId: createSlate
       tags: [slates]

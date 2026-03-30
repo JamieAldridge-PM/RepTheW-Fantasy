@@ -18,17 +18,17 @@ function generateInviteCode(): string {
 
 const router: IRouter = Router();
 
-router.post("/leagues", async (req, res) => {
+router.post("/leagues", async (req, res): Promise<void> => {
   try {
     const { name, userId } = req.body;
 
     if (!name || !userId) {
-      return res.status(400).json({ error: "name and userId are required" });
+      res.status(400).json({ error: "name and userId are required" });
+      return;
     }
 
     let inviteCode = generateInviteCode();
 
-    // Ensure uniqueness
     let attempts = 0;
     while (attempts < 5) {
       const existing = await db
@@ -45,7 +45,6 @@ router.post("/leagues", async (req, res) => {
       .values({ name, createdBy: userId, inviteCode })
       .returning();
 
-    // Auto-add creator as member
     await db
       .insert(leagueMembersTable)
       .values({ leagueId: league[0].id, userId });
@@ -58,11 +57,12 @@ router.post("/leagues", async (req, res) => {
   }
 });
 
-router.get("/leagues/mine", async (req, res) => {
+router.get("/leagues/mine", async (req, res): Promise<void> => {
   try {
     const userId = parseInt(req.query.userId as string);
     if (isNaN(userId)) {
-      return res.status(400).json({ error: "userId is required" });
+      res.status(400).json({ error: "userId is required" });
+      return;
     }
 
     const memberships = await db
@@ -71,18 +71,17 @@ router.get("/leagues/mine", async (req, res) => {
       .where(eq(leagueMembersTable.userId, userId));
 
     if (memberships.length === 0) {
-      return res.json([]);
+      res.json([]);
+      return;
     }
 
     const leagueIds = memberships.map((m) => m.leagueId);
 
-    // Fetch ALL leagues the user belongs to
     const leagues = await db
       .select()
       .from(leaguesTable)
       .where(inArray(leaguesTable.id, leagueIds));
 
-    // Get member counts for each league
     const memberCounts = await db
       .select({ leagueId: leagueMembersTable.leagueId })
       .from(leagueMembersTable)
@@ -100,13 +99,14 @@ router.get("/leagues/mine", async (req, res) => {
   }
 });
 
-router.post("/leagues/join/:inviteCode", async (req, res) => {
+router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
   try {
     const { inviteCode } = req.params;
     const { userId } = req.body;
 
     if (!userId) {
-      return res.status(400).json({ error: "userId is required" });
+      res.status(400).json({ error: "userId is required" });
+      return;
     }
 
     const leagues = await db
@@ -115,12 +115,12 @@ router.post("/leagues/join/:inviteCode", async (req, res) => {
       .where(eq(leaguesTable.inviteCode, inviteCode));
 
     if (leagues.length === 0) {
-      return res.status(404).json({ error: "League not found" });
+      res.status(404).json({ error: "League not found" });
+      return;
     }
 
     const league = leagues[0];
 
-    // Check if already a member
     const existing = await db
       .select()
       .from(leagueMembersTable)
@@ -136,7 +136,8 @@ router.post("/leagues/join/:inviteCode", async (req, res) => {
         .select()
         .from(leagueMembersTable)
         .where(eq(leagueMembersTable.leagueId, league.id));
-      return res.json({ ...league, memberCount: members.length });
+      res.json({ ...league, memberCount: members.length });
+      return;
     }
 
     await db.insert(leagueMembersTable).values({ leagueId: league.id, userId });
@@ -153,11 +154,12 @@ router.post("/leagues/join/:inviteCode", async (req, res) => {
   }
 });
 
-router.get("/leagues/:leagueId", async (req, res) => {
+router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
   try {
     const leagueId = parseInt(req.params.leagueId);
     if (isNaN(leagueId)) {
-      return res.status(400).json({ error: "Invalid league ID" });
+      res.status(400).json({ error: "Invalid league ID" });
+      return;
     }
 
     const leagues = await db
@@ -166,7 +168,8 @@ router.get("/leagues/:leagueId", async (req, res) => {
       .where(eq(leaguesTable.id, leagueId));
 
     if (leagues.length === 0) {
-      return res.status(404).json({ error: "League not found" });
+      res.status(404).json({ error: "League not found" });
+      return;
     }
 
     const members = await db

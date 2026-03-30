@@ -76,7 +76,7 @@ export default function PicksScreen() {
     queryFn: async () => {
       try {
         return await getTodayLineup({ userId: user!.userId });
-      } catch (err) {
+      } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;
       }
@@ -94,7 +94,7 @@ export default function PicksScreen() {
         );
         return {
           playerId: s.player!.id,
-          gameId: game?.id ?? slate!.gameIds[0],
+          gameId: game?.id ?? slate!.games[0]?.id ?? 0,
           positionSlot: String(i),
         };
       });
@@ -174,9 +174,9 @@ export default function PicksScreen() {
               <Text style={styles.posBadgeText}>{INITIAL_SLOTS[i]?.position ?? "?"}</Text>
             </View>
             <View style={styles.slotPlayerInfo}>
-              <Text style={[styles.slotPlayerName, { color: colors.text }]}>{pick.player.name}</Text>
+              <Text style={[styles.slotPlayerName, { color: colors.text }]}>{pick.player?.name ?? "—"}</Text>
               <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
-                {pick.player.position} · {pick.player.team}
+                {pick.player?.position} · {pick.player?.team}
               </Text>
             </View>
             <Text style={[styles.slotScore, { color: colors.text }]}>

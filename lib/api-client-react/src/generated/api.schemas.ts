@@ -250,6 +250,34 @@ export type GetPlayersParams = {
   position?: string;
 };
 
+export type GetGamesParams = {
+  /**
+   * Filter by date (YYYY-MM-DD)
+   */
+  date?: string;
+  status?: GetGamesStatus;
+};
+
+export type GetGamesStatus =
+  (typeof GetGamesStatus)[keyof typeof GetGamesStatus];
+
+export const GetGamesStatus = {
+  scheduled: "scheduled",
+  live: "live",
+  final: "final",
+} as const;
+
+export type GetSlatesParams = {
+  /**
+   * Start date filter (YYYY-MM-DD)
+   */
+  from?: string;
+  /**
+   * End date filter (YYYY-MM-DD)
+   */
+  to?: string;
+};
+
 export type GetTodayLineupParams = {
   userId: number;
 };

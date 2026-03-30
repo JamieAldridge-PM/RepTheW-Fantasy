@@ -11,17 +11,17 @@ import type { Request, Response, NextFunction } from "express";
 
 const router: IRouter = Router();
 
-// Admin authentication middleware — requires X-Admin-Secret header
 const ADMIN_SECRET = process.env.ADMIN_SECRET;
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   if (!ADMIN_SECRET) {
-    // If no secret is configured, reject all admin requests for safety
-    return res.status(403).json({ error: "Admin access is not configured" });
+    res.status(403).json({ error: "Admin access is not configured" });
+    return;
   }
   const provided = req.headers["x-admin-secret"];
   if (!provided || provided !== ADMIN_SECRET) {
-    return res.status(403).json({ error: "Forbidden: invalid admin secret" });
+    res.status(403).json({ error: "Forbidden: invalid admin secret" });
+    return;
   }
   next();
 }
@@ -43,7 +43,6 @@ function computeFantasyScore(stats: {
     blk * 2.0 +
     tov * -1.0;
 
-  // Double-double bonus: any two of pts/reb/ast >= 10
   const doubleDoubles = [pts >= 10, reb >= 10, ast >= 10].filter(Boolean).length;
   if (doubleDoubles >= 2) {
     score += 3;
@@ -52,15 +51,15 @@ function computeFantasyScore(stats: {
   return Math.round(score * 100) / 100;
 }
 
-router.post("/admin/finalize-game", requireAdmin, async (req, res) => {
+router.post("/admin/finalize-game", requireAdmin, async (req, res): Promise<void> => {
   try {
     const { gameId, statLines } = req.body;
 
     if (!gameId || !statLines || !Array.isArray(statLines)) {
-      return res.status(400).json({ error: "gameId and statLines are required" });
+      res.status(400).json({ error: "gameId and statLines are required" });
+      return;
     }
 
-    // Mark game as final
     await db
       .update(gamesTable)
       .set({ status: "final" })
@@ -68,7 +67,6 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res) => {
 
     let statLinesWritten = 0;
 
-    // Write stat lines and compute fantasy scores
     for (const statLine of statLines) {
       const { playerId, pts, reb, ast, stl, blk, tov } = statLine;
       const fantasyScore = computeFantasyScore({
@@ -95,7 +93,6 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res) => {
         })
         .onConflictDoNothing();
 
-      // Update lineup picks that reference this player/game
       await db
         .update(lineupPicksTable)
         .set({ fantasyScore: fantasyScore.toString() })
@@ -109,7 +106,6 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res) => {
       statLinesWritten++;
     }
 
-    // Recompute lineup totals for lineups that have picks in this game
     const affectedPicks = await db
       .select({ lineupId: lineupPicksTable.lineupId })
       .from(lineupPicksTable)

@@ -5,22 +5,23 @@ import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-router.post("/users", async (req, res) => {
+router.post("/users", async (req, res): Promise<void> => {
   try {
     const { username, email, favoriteTeams } = req.body;
 
     if (!username || !email) {
-      return res.status(400).json({ error: "username and email are required" });
+      res.status(400).json({ error: "username and email are required" });
+      return;
     }
 
-    // Check if user already exists by email
     const existing = await db
       .select()
       .from(usersTable)
       .where(eq(usersTable.email, email));
 
     if (existing.length > 0) {
-      return res.json(existing[0]);
+      res.json(existing[0]);
+      return;
     }
 
     const inserted = await db
@@ -35,11 +36,12 @@ router.post("/users", async (req, res) => {
   }
 });
 
-router.get("/users/:userId", async (req, res) => {
+router.get("/users/:userId", async (req, res): Promise<void> => {
   try {
     const userId = parseInt(req.params.userId);
     if (isNaN(userId)) {
-      return res.status(400).json({ error: "Invalid user ID" });
+      res.status(400).json({ error: "Invalid user ID" });
+      return;
     }
 
     const users = await db
@@ -48,7 +50,8 @@ router.get("/users/:userId", async (req, res) => {
       .where(eq(usersTable.id, userId));
 
     if (users.length === 0) {
-      return res.status(404).json({ error: "User not found" });
+      res.status(404).json({ error: "User not found" });
+      return;
     }
 
     res.json(users[0]);

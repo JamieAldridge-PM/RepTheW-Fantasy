@@ -1,15 +1,48 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { gamesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, and, gte, lte } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-router.get("/games/:gameId", async (req, res) => {
+router.get("/games", async (req, res): Promise<void> => {
+  try {
+    const { date, status } = req.query as { date?: string; status?: string };
+
+    const conditions = [];
+
+    if (date) {
+      const start = new Date(`${date}T00:00:00Z`);
+      const end = new Date(`${date}T23:59:59Z`);
+      conditions.push(gte(gamesTable.tipOffAt, start));
+      conditions.push(lte(gamesTable.tipOffAt, end));
+    }
+
+    if (status) {
+      if (!["scheduled", "live", "final"].includes(status)) {
+        res.status(400).json({ error: "status must be scheduled, live, or final" });
+        return;
+      }
+      conditions.push(eq(gamesTable.status, status as "scheduled" | "live" | "final"));
+    }
+
+    const games = conditions.length > 0
+      ? await db.select().from(gamesTable).where(and(...conditions))
+      : await db.select().from(gamesTable);
+
+    res.json(games);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get games");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/games/:gameId", async (req, res): Promise<void> => {
   try {
     const gameId = parseInt(req.params.gameId);
     if (isNaN(gameId)) {
-      return res.status(400).json({ error: "Invalid game ID" });
+      res.status(400).json({ error: "Invalid game ID" });
+      return;
     }
 
     const games = await db
@@ -18,7 +51,8 @@ router.get("/games/:gameId", async (req, res) => {
       .where(eq(gamesTable.id, gameId));
 
     if (games.length === 0) {
-      return res.status(404).json({ error: "Game not found" });
+      res.status(404).json({ error: "Game not found" });
+      return;
     }
 
     res.json(games[0]);
@@ -28,12 +62,13 @@ router.get("/games/:gameId", async (req, res) => {
   }
 });
 
-router.post("/games", async (req, res) => {
+router.post("/games", async (req, res): Promise<void> => {
   try {
     const { homeTeam, awayTeam, tipOffAt } = req.body;
 
     if (!homeTeam || !awayTeam || !tipOffAt) {
-      return res.status(400).json({ error: "homeTeam, awayTeam, and tipOffAt are required" });
+      res.status(400).json({ error: "homeTeam, awayTeam, and tipOffAt are required" });
+      return;
     }
 
     const games = await db
@@ -53,11 +88,12 @@ router.post("/games", async (req, res) => {
   }
 });
 
-router.put("/games/:gameId", async (req, res) => {
+router.put("/games/:gameId", async (req, res): Promise<void> => {
   try {
     const gameId = parseInt(req.params.gameId);
     if (isNaN(gameId)) {
-      return res.status(400).json({ error: "Invalid game ID" });
+      res.status(400).json({ error: "Invalid game ID" });
+      return;
     }
 
     const { homeTeam, awayTeam, tipOffAt, lockedAt, status } = req.body;
@@ -69,13 +105,15 @@ router.put("/games/:gameId", async (req, res) => {
     if (lockedAt !== undefined) updates.lockedAt = lockedAt ? new Date(lockedAt) : null;
     if (status !== undefined) {
       if (!["scheduled", "live", "final"].includes(status)) {
-        return res.status(400).json({ error: "status must be scheduled, live, or final" });
+        res.status(400).json({ error: "status must be scheduled, live, or final" });
+        return;
       }
       updates.status = status;
     }
 
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ error: "No fields to update" });
+      res.status(400).json({ error: "No fields to update" });
+      return;
     }
 
     const updated = await db
@@ -85,7 +123,8 @@ router.put("/games/:gameId", async (req, res) => {
       .returning();
 
     if (updated.length === 0) {
-      return res.status(404).json({ error: "Game not found" });
+      res.status(404).json({ error: "Game not found" });
+      return;
     }
 
     res.json(updated[0]);
@@ -95,11 +134,12 @@ router.put("/games/:gameId", async (req, res) => {
   }
 });
 
-router.delete("/games/:gameId", async (req, res) => {
+router.delete("/games/:gameId", async (req, res): Promise<void> => {
   try {
     const gameId = parseInt(req.params.gameId);
     if (isNaN(gameId)) {
-      return res.status(400).json({ error: "Invalid game ID" });
+      res.status(400).json({ error: "Invalid game ID" });
+      return;
     }
 
     const deleted = await db
@@ -108,7 +148,8 @@ router.delete("/games/:gameId", async (req, res) => {
       .returning();
 
     if (deleted.length === 0) {
-      return res.status(404).json({ error: "Game not found" });
+      res.status(404).json({ error: "Game not found" });
+      return;
     }
 
     res.status(204).send();

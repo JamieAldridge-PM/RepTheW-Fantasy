@@ -6,14 +6,14 @@ import {
   usersTable,
   leagueMembersTable,
 } from "@workspace/db";
-import { eq, desc, sql, gte, lt } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 
 const router: IRouter = Router();
 
 function getWeekBounds(): { weekOf: string; weekStart: Date; weekEnd: Date } {
   const now = new Date();
-  const day = now.getDay(); // 0=Sun, 1=Mon...
-  const diff = now.getDate() - day + (day === 0 ? -6 : 1); // get Monday
+  const day = now.getDay();
+  const diff = now.getDate() - day + (day === 0 ? -6 : 1);
   const monday = new Date(now);
   monday.setDate(diff);
   monday.setHours(0, 0, 0, 0);
@@ -25,12 +25,11 @@ function getWeekBounds(): { weekOf: string; weekStart: Date; weekEnd: Date } {
   return { weekOf, weekStart: monday, weekEnd };
 }
 
-router.get("/leaderboard/global", async (req, res) => {
+router.get("/leaderboard/global", async (req, res): Promise<void> => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const { weekOf, weekStart, weekEnd } = getWeekBounds();
 
-    // Aggregate lineup scores for slates within the current week only
     const scores = await db
       .select({
         userId: lineupsTable.userId,
@@ -38,8 +37,8 @@ router.get("/leaderboard/global", async (req, res) => {
         totalScore: sql<string>`COALESCE(SUM(CAST(${lineupsTable.totalScore} AS NUMERIC)), 0)::text`,
       })
       .from(lineupsTable)
-      .innerJoin(usersTable, eq(lineupsTable.userId, usersTable.id))
-      .innerJoin(slatesTable, eq(lineupsTable.slateId, slatesTable.id))
+      .innerJoin(usersTable, sql`${lineupsTable.userId} = ${usersTable.id}`)
+      .innerJoin(slatesTable, sql`${lineupsTable.slateId} = ${slatesTable.id}`)
       .where(
         sql`${slatesTable.gameDate} >= ${weekStart.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
       )
@@ -62,11 +61,12 @@ router.get("/leaderboard/global", async (req, res) => {
   }
 });
 
-router.get("/leaderboard/league/:leagueId", async (req, res) => {
+router.get("/leaderboard/league/:leagueId", async (req, res): Promise<void> => {
   try {
     const leagueId = parseInt(req.params.leagueId);
     if (isNaN(leagueId)) {
-      return res.status(400).json({ error: "Invalid league ID" });
+      res.status(400).json({ error: "Invalid league ID" });
+      return;
     }
 
     const { weekOf, weekStart, weekEnd } = getWeekBounds();
@@ -78,11 +78,11 @@ router.get("/leaderboard/league/:leagueId", async (req, res) => {
         totalScore: sql<string>`COALESCE(SUM(CAST(${lineupsTable.totalScore} AS NUMERIC)), 0)::text`,
       })
       .from(lineupsTable)
-      .innerJoin(usersTable, eq(lineupsTable.userId, usersTable.id))
-      .innerJoin(slatesTable, eq(lineupsTable.slateId, slatesTable.id))
+      .innerJoin(usersTable, sql`${lineupsTable.userId} = ${usersTable.id}`)
+      .innerJoin(slatesTable, sql`${lineupsTable.slateId} = ${slatesTable.id}`)
       .innerJoin(
         leagueMembersTable,
-        eq(lineupsTable.userId, leagueMembersTable.userId)
+        sql`${lineupsTable.userId} = ${leagueMembersTable.userId}`
       )
       .where(
         sql`${leagueMembersTable.leagueId} = ${leagueId} AND ${slatesTable.gameDate} >= ${weekStart.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
