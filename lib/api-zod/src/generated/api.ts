@@ -337,6 +337,32 @@ export const SubmitLineupBody = zod.object({
 });
 
 /**
+ * @summary Get user's lineup history
+ */
+export const GetLineupHistoryQueryParams = zod.object({
+  userId: zod.coerce.number(),
+});
+
+export const GetLineupHistoryResponseItem = zod.object({
+  lineupId: zod.number(),
+  slateId: zod.number(),
+  gameDate: zod.string(),
+  submittedAt: zod.coerce.date().nullish(),
+  totalScore: zod.string().nullish(),
+  picks: zod.array(
+    zod.object({
+      playerId: zod.number(),
+      positionSlot: zod.string(),
+      fantasyScore: zod.string().nullish(),
+      playerName: zod.string(),
+      playerTeam: zod.string(),
+      playerPosition: zod.string(),
+    }),
+  ),
+});
+export const GetLineupHistoryResponse = zod.array(GetLineupHistoryResponseItem);
+
+/**
  * @summary Get user's lineup for today
  */
 export const GetTodayLineupQueryParams = zod.object({
@@ -405,6 +431,21 @@ export const GetGlobalLeaderboardResponse = zod.array(
 );
 
 /**
+ * @summary Get all-time stats for a user profile
+ */
+export const GetProfileStatsParams = zod.object({
+  userId: zod.coerce.number(),
+});
+
+export const GetProfileStatsResponse = zod.object({
+  userId: zod.number(),
+  allTimeRank: zod.number().nullish(),
+  totalUsers: zod.number(),
+  leagueWins: zod.number(),
+  leagueLosses: zod.number(),
+});
+
+/**
  * @summary Get league leaderboard
  */
 export const GetLeagueLeaderboardParams = zod.object({
@@ -465,6 +506,44 @@ export const JoinLeagueResponse = zod.object({
   inviteCode: zod.string(),
   createdAt: zod.coerce.date(),
   memberCount: zod.number().optional(),
+});
+
+/**
+ * @summary Get member picks for a given day (visible after lock only)
+ */
+export const GetLeagueDayPicksParams = zod.object({
+  leagueId: zod.coerce.number(),
+});
+
+export const GetLeagueDayPicksQueryParams = zod.object({
+  date: zod.coerce
+    .string()
+    .optional()
+    .describe("Date in YYYY-MM-DD format (defaults to today)"),
+  userId: zod.coerce
+    .number()
+    .describe("Requesting user ID (used to verify league membership)"),
+});
+
+export const GetLeagueDayPicksResponse = zod.object({
+  date: zod.string(),
+  locked: zod.boolean(),
+  members: zod.array(
+    zod.object({
+      userId: zod.number(),
+      username: zod.string(),
+      totalScore: zod.string().nullish(),
+      picks: zod.array(
+        zod.object({
+          playerId: zod.number(),
+          playerName: zod.string(),
+          playerTeam: zod.string(),
+          positionSlot: zod.string(),
+          fantasyScore: zod.string().nullish(),
+        }),
+      ),
+    }),
+  ),
 });
 
 /**

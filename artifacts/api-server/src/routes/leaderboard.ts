@@ -6,7 +6,7 @@ import {
   usersTable,
   leagueMembersTable,
 } from "@workspace/db";
-import { desc, sql } from "drizzle-orm";
+import { desc, sql, eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -70,27 +70,31 @@ router.get("/leaderboard/league/:leagueId", async (req, res): Promise<void> => {
     }
 
     const { weekOf, weekStart, weekEnd } = getWeekBounds();
+    const weekStartStr = weekStart.toISOString().split("T")[0];
+    const weekEndStr = weekEnd.toISOString().split("T")[0];
 
-    const scores = await db
-      .select({
-        userId: lineupsTable.userId,
-        username: usersTable.username,
-        totalScore: sql<string>`COALESCE(SUM(CAST(${lineupsTable.totalScore} AS NUMERIC)), 0)::text`,
-      })
-      .from(lineupsTable)
-      .innerJoin(usersTable, sql`${lineupsTable.userId} = ${usersTable.id}`)
-      .innerJoin(slatesTable, sql`${lineupsTable.slateId} = ${slatesTable.id}`)
-      .innerJoin(
-        leagueMembersTable,
-        sql`${lineupsTable.userId} = ${leagueMembersTable.userId}`
-      )
-      .where(
-        sql`${leagueMembersTable.leagueId} = ${leagueId} AND ${slatesTable.gameDate} >= ${weekStart.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
-      )
-      .groupBy(lineupsTable.userId, usersTable.username)
-      .orderBy(desc(sql`SUM(CAST(${lineupsTable.totalScore} AS NUMERIC))`));
+    const scores = await db.execute(sql`
+      SELECT
+        u.id AS "userId",
+        u.username AS "username",
+        COALESCE(
+          SUM(CAST(l.total_score AS NUMERIC))
+          FILTER (WHERE s.game_date >= ${weekStartStr} AND s.game_date < ${weekEndStr}),
+          0
+        )::text AS "totalScore"
+      FROM league_members lm
+      INNER JOIN users u ON u.id = lm.user_id
+      LEFT JOIN lineups l ON l.user_id = lm.user_id
+      LEFT JOIN slates s ON s.id = l.slate_id
+        AND s.game_date >= ${weekStartStr}
+        AND s.game_date < ${weekEndStr}
+      WHERE lm.league_id = ${leagueId}
+      GROUP BY u.id, u.username
+      ORDER BY COALESCE(SUM(CAST(l.total_score AS NUMERIC)) FILTER (WHERE s.game_date >= ${weekStartStr} AND s.game_date < ${weekEndStr}), 0) DESC
+    `);
 
-    const ranked = scores.map((entry, index) => ({
+    const rows = (scores as unknown as { rows: Array<{ userId: number; username: string; totalScore: string }> }).rows ?? scores;
+    const ranked = (rows as Array<{ userId: number; username: string; totalScore: string }>).map((entry, index) => ({
       rank: index + 1,
       userId: entry.userId,
       username: entry.username,
@@ -101,6 +105,79 @@ router.get("/leaderboard/league/:leagueId", async (req, res): Promise<void> => {
     res.json(ranked);
   } catch (err) {
     req.log.error({ err }, "Failed to get league leaderboard");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/leaderboard/profile/:userId", async (req, res): Promise<void> => {
+  try {
+    const userId = parseInt(req.params.userId);
+    if (isNaN(userId)) {
+      res.status(400).json({ error: "Invalid user ID" });
+      return;
+    }
+
+    const allTimeRanks = await db.execute(sql`
+      SELECT user_id, username,
+        RANK() OVER (ORDER BY total_score DESC) AS rank
+      FROM (
+        SELECT l.user_id, u.username,
+          COALESCE(SUM(CAST(l.total_score AS NUMERIC)), 0) AS total_score
+        FROM lineups l
+        INNER JOIN users u ON u.id = l.user_id
+        GROUP BY l.user_id, u.username
+      ) sub
+    `);
+
+    const allTimeRows = ((allTimeRanks as unknown as { rows?: Array<{ user_id: number; username: string; rank: string }> }).rows ?? allTimeRanks) as Array<{ user_id: number; username: string; rank: string }>;
+    const userRow = allTimeRows.find((r) => r.user_id === userId);
+
+    const allTimeRank = userRow ? parseInt(userRow.rank) : null;
+    const totalUsers = allTimeRows.length;
+
+    const leagueMemberships = await db
+      .select({ leagueId: leagueMembersTable.leagueId })
+      .from(leagueMembersTable)
+      .where(eq(leagueMembersTable.userId, userId));
+
+    let leagueWins = 0;
+    let leagueLosses = 0;
+
+    if (leagueMemberships.length > 0) {
+      for (const { leagueId } of leagueMemberships) {
+        const leagueScores = await db.execute(sql`
+          SELECT
+            u.id AS user_id,
+            COALESCE(SUM(CAST(l.total_score AS NUMERIC)), 0) AS total_score
+          FROM league_members lm
+          INNER JOIN users u ON u.id = lm.user_id
+          LEFT JOIN lineups l ON l.user_id = lm.user_id
+          WHERE lm.league_id = ${leagueId}
+          GROUP BY u.id
+          ORDER BY total_score DESC
+        `);
+
+        const rows = ((leagueScores as unknown as { rows?: Array<{ user_id: number; total_score: string }> }).rows ?? leagueScores) as Array<{ user_id: number; total_score: string }>;
+        if (rows.length > 1) {
+          const myScore = rows.find((r) => r.user_id === userId);
+          const myScoreVal = parseFloat(myScore?.total_score ?? "0");
+          const othersBeaten = rows.filter((r) => r.user_id !== userId && parseFloat(r.total_score) < myScoreVal).length;
+          const othersAhead = rows.filter((r) => r.user_id !== userId && parseFloat(r.total_score) >= myScoreVal).length;
+          leagueWins += othersBeaten;
+          leagueLosses += othersAhead;
+        }
+      }
+    }
+
+    res.json({
+      userId,
+      allTimeRank,
+      totalUsers,
+      leagueWins,
+      leagueLosses,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get profile stats");
     res.status(500).json({ error: "Internal server error" });
   }
 });

@@ -4,8 +4,13 @@ import {
   leaguesTable,
   leagueMembersTable,
   usersTable,
+  lineupsTable,
+  slatesTable,
+  lineupPicksTable,
+  playersTable,
+  gamesTable,
 } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 
 function generateInviteCode(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -154,6 +159,140 @@ router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
   }
 });
 
+router.get("/leagues/:leagueId/picks", async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId);
+    if (isNaN(leagueId)) {
+      res.status(400).json({ error: "Invalid league ID" });
+      return;
+    }
+
+    const requestingUserId = parseInt(req.query.userId as string);
+    if (isNaN(requestingUserId)) {
+      res.status(403).json({ error: "userId is required to view league picks" });
+      return;
+    }
+    const membership = await db
+      .select({ id: leagueMembersTable.id })
+      .from(leagueMembersTable)
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.userId, requestingUserId)
+        )
+      );
+    if (membership.length === 0) {
+      res.status(403).json({ error: "Not a member of this league" });
+      return;
+    }
+
+    const date = (req.query.date as string) || new Date().toISOString().split("T")[0];
+
+    const slate = await db
+      .select()
+      .from(slatesTable)
+      .where(eq(slatesTable.gameDate, date));
+
+    if (slate.length === 0) {
+      res.json({ date, locked: false, members: [] });
+      return;
+    }
+
+    const slateId = slate[0].id;
+    const gameIds = (slate[0].gameIds ?? []) as number[];
+
+    const now = new Date();
+    let locked = false;
+
+    if (gameIds.length > 0) {
+      const slateGameRows = await db
+        .select({ status: gamesTable.status, tipOffAt: gamesTable.tipOffAt })
+        .from(gamesTable)
+        .where(inArray(gamesTable.id, gameIds));
+      locked = slateGameRows.some(
+        (g) => g.status !== "scheduled" || (g.tipOffAt && new Date(g.tipOffAt) <= now)
+      );
+    }
+
+    const members = await db
+      .select({
+        userId: leagueMembersTable.userId,
+        username: usersTable.username,
+      })
+      .from(leagueMembersTable)
+      .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
+      .where(eq(leagueMembersTable.leagueId, leagueId));
+
+    if (members.length === 0) {
+      res.json({ date, locked, members: [] });
+      return;
+    }
+
+    const memberIds = members.map((m) => m.userId);
+
+    const lineups = await db
+      .select()
+      .from(lineupsTable)
+      .where(and(eq(lineupsTable.slateId, slateId), inArray(lineupsTable.userId, memberIds)));
+
+    const lineupIds = lineups.map((l) => l.id);
+
+    let picks: Array<{
+      lineupId: number;
+      playerId: number;
+      positionSlot: string;
+      fantasyScore: string | null;
+      playerName: string;
+      playerTeam: string;
+    }> = [];
+
+    if (locked && lineupIds.length > 0) {
+      picks = await db
+        .select({
+          lineupId: lineupPicksTable.lineupId,
+          playerId: lineupPicksTable.playerId,
+          positionSlot: lineupPicksTable.positionSlot,
+          fantasyScore: lineupPicksTable.fantasyScore,
+          playerName: playersTable.name,
+          playerTeam: playersTable.team,
+        })
+        .from(lineupPicksTable)
+        .innerJoin(playersTable, eq(lineupPicksTable.playerId, playersTable.id))
+        .where(inArray(lineupPicksTable.lineupId, lineupIds));
+    }
+
+    const lineupMap = new Map(lineups.map((l) => [l.userId, l]));
+    const picksByLineup = new Map<number, typeof picks>();
+    for (const p of picks) {
+      const existing = picksByLineup.get(p.lineupId) ?? [];
+      existing.push(p);
+      picksByLineup.set(p.lineupId, existing);
+    }
+
+    const result = members.map((m) => {
+      const lineup = lineupMap.get(m.userId);
+      const memberPicks = lineup ? (picksByLineup.get(lineup.id) ?? []) : [];
+      return {
+        userId: m.userId,
+        username: m.username,
+        totalScore: lineup?.totalScore ?? null,
+        picks: locked ? memberPicks.map((p) => ({
+          playerId: p.playerId,
+          playerName: p.playerName,
+          playerTeam: p.playerTeam,
+          positionSlot: p.positionSlot,
+          fantasyScore: p.fantasyScore,
+        })) : [],
+      };
+    });
+
+    res.json({ date, locked, members: result });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get league day picks");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
   try {
     const leagueId = parseInt(req.params.leagueId);
@@ -182,13 +321,43 @@ router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
       .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
       .where(eq(leagueMembersTable.leagueId, leagueId));
 
+    const now = new Date();
+    const day = now.getDay();
+    const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+    const monday = new Date(now);
+    monday.setDate(diff);
+    monday.setHours(0, 0, 0, 0);
+    const weekEnd = new Date(monday);
+    weekEnd.setDate(weekEnd.getDate() + 7);
+
+    const memberIds = members.map((m) => m.userId);
+    let weeklyScoreMap = new Map<number, string>();
+
+    if (memberIds.length > 0) {
+      const scores = await db
+        .select({
+          userId: lineupsTable.userId,
+          totalScore: sql<string>`COALESCE(SUM(CAST(${lineupsTable.totalScore} AS NUMERIC)), 0)::text`,
+        })
+        .from(lineupsTable)
+        .innerJoin(slatesTable, sql`${lineupsTable.slateId} = ${slatesTable.id}`)
+        .where(
+          sql`${lineupsTable.userId} IN (${sql.join(memberIds.map((id) => sql`${id}`), sql`, `)}) AND ${slatesTable.gameDate} >= ${monday.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
+        )
+        .groupBy(lineupsTable.userId);
+
+      for (const s of scores) {
+        weeklyScoreMap.set(s.userId, s.totalScore);
+      }
+    }
+
     res.json({
       ...leagues[0],
       members: members.map((m) => ({
         userId: m.userId,
         username: m.username,
         joinedAt: m.joinedAt,
-        weeklyScore: null,
+        weeklyScore: weeklyScoreMap.get(m.userId) ?? null,
       })),
     });
   } catch (err) {

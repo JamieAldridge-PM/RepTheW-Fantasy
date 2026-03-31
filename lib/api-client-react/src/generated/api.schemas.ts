@@ -133,6 +133,53 @@ export interface LineupWithPicks {
   picks: LineupPick[];
 }
 
+export interface LeagueMemberDayPick {
+  playerId: number;
+  playerName: string;
+  playerTeam: string;
+  positionSlot: string;
+  fantasyScore?: string | null;
+}
+
+export interface LeagueMemberLineup {
+  userId: number;
+  username: string;
+  totalScore?: string | null;
+  picks: LeagueMemberDayPick[];
+}
+
+export interface LeagueDayPicks {
+  date: string;
+  locked: boolean;
+  members: LeagueMemberLineup[];
+}
+
+export interface ProfileStats {
+  userId: number;
+  allTimeRank?: number | null;
+  totalUsers: number;
+  leagueWins: number;
+  leagueLosses: number;
+}
+
+export interface LineupHistoryPick {
+  playerId: number;
+  positionSlot: string;
+  fantasyScore?: string | null;
+  playerName: string;
+  playerTeam: string;
+  playerPosition: string;
+}
+
+export interface LineupHistoryEntry {
+  lineupId: number;
+  slateId: number;
+  gameDate: string;
+  submittedAt?: string | null;
+  totalScore?: string | null;
+  picks: LineupHistoryPick[];
+}
+
 export interface LeaderboardEntry {
   rank?: number | null;
   userId: number;
@@ -308,6 +355,10 @@ export type GetSlatesParams = {
   to?: string;
 };
 
+export type GetLineupHistoryParams = {
+  userId: number;
+};
+
 export type GetTodayLineupParams = {
   userId: number;
 };
@@ -317,5 +368,16 @@ export type GetGlobalLeaderboardParams = {
 };
 
 export type GetMyLeaguesParams = {
+  userId: number;
+};
+
+export type GetLeagueDayPicksParams = {
+  /**
+   * Date in YYYY-MM-DD format (defaults to today)
+   */
+  date?: string;
+  /**
+   * Requesting user ID (used to verify league membership)
+   */
   userId: number;
 };

@@ -29,6 +29,8 @@ import type {
   GameStatus,
   GetGamesParams,
   GetGlobalLeaderboardParams,
+  GetLeagueDayPicksParams,
+  GetLineupHistoryParams,
   GetMyLeaguesParams,
   GetPlayersParams,
   GetSlatesParams,
@@ -37,10 +39,13 @@ import type {
   JoinLeagueRequest,
   LeaderboardEntry,
   League,
+  LeagueDayPicks,
   LeagueWithMembers,
   Lineup,
+  LineupHistoryEntry,
   LineupWithPicks,
   Player,
+  ProfileStats,
   SlateWithGames,
   SubmitLineupRequest,
   UpdateGameRequest,
@@ -1847,6 +1852,103 @@ export const useSubmitLineup = <
 };
 
 /**
+ * @summary Get user's lineup history
+ */
+export const getGetLineupHistoryUrl = (params: GetLineupHistoryParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/lineups/history?${stringifiedParams}`
+    : `/api/lineups/history`;
+};
+
+export const getLineupHistory = async (
+  params: GetLineupHistoryParams,
+  options?: RequestInit,
+): Promise<LineupHistoryEntry[]> => {
+  return customFetch<LineupHistoryEntry[]>(getGetLineupHistoryUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLineupHistoryQueryKey = (
+  params?: GetLineupHistoryParams,
+) => {
+  return [`/api/lineups/history`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetLineupHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLineupHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetLineupHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLineupHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLineupHistoryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLineupHistory>>
+  > = ({ signal }) => getLineupHistory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLineupHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLineupHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLineupHistory>>
+>;
+export type GetLineupHistoryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get user's lineup history
+ */
+
+export function useGetLineupHistory<
+  TData = Awaited<ReturnType<typeof getLineupHistory>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetLineupHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLineupHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLineupHistoryQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get user's lineup for today
  */
 export const getGetTodayLineupUrl = (params: GetTodayLineupParams) => {
@@ -2032,6 +2134,93 @@ export function useGetGlobalLeaderboard<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetGlobalLeaderboardQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get all-time stats for a user profile
+ */
+export const getGetProfileStatsUrl = (userId: number) => {
+  return `/api/leaderboard/profile/${userId}`;
+};
+
+export const getProfileStats = async (
+  userId: number,
+  options?: RequestInit,
+): Promise<ProfileStats> => {
+  return customFetch<ProfileStats>(getGetProfileStatsUrl(userId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetProfileStatsQueryKey = (userId: number) => {
+  return [`/api/leaderboard/profile/${userId}`] as const;
+};
+
+export const getGetProfileStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProfileStats>>,
+  TError = ErrorType<unknown>,
+>(
+  userId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getProfileStats>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetProfileStatsQueryKey(userId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getProfileStats>>> = ({
+    signal,
+  }) => getProfileStats(userId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!userId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProfileStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetProfileStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProfileStats>>
+>;
+export type GetProfileStatsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all-time stats for a user profile
+ */
+
+export function useGetProfileStats<
+  TData = Awaited<ReturnType<typeof getProfileStats>>,
+  TError = ErrorType<unknown>,
+>(
+  userId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getProfileStats>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetProfileStatsQueryOptions(userId, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -2395,6 +2584,126 @@ export const useJoinLeague = <
 > => {
   return useMutation(getJoinLeagueMutationOptions(options));
 };
+
+/**
+ * @summary Get member picks for a given day (visible after lock only)
+ */
+export const getGetLeagueDayPicksUrl = (
+  leagueId: number,
+  params?: GetLeagueDayPicksParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/leagues/${leagueId}/picks?${stringifiedParams}`
+    : `/api/leagues/${leagueId}/picks`;
+};
+
+export const getLeagueDayPicks = async (
+  leagueId: number,
+  params?: GetLeagueDayPicksParams,
+  options?: RequestInit,
+): Promise<LeagueDayPicks> => {
+  return customFetch<LeagueDayPicks>(
+    getGetLeagueDayPicksUrl(leagueId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLeagueDayPicksQueryKey = (
+  leagueId: number,
+  params?: GetLeagueDayPicksParams,
+) => {
+  return [
+    `/api/leagues/${leagueId}/picks`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetLeagueDayPicksQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLeagueDayPicks>>,
+  TError = ErrorType<unknown>,
+>(
+  leagueId: number,
+  params?: GetLeagueDayPicksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueDayPicks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLeagueDayPicksQueryKey(leagueId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLeagueDayPicks>>
+  > = ({ signal }) =>
+    getLeagueDayPicks(leagueId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!leagueId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLeagueDayPicks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLeagueDayPicksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLeagueDayPicks>>
+>;
+export type GetLeagueDayPicksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get member picks for a given day (visible after lock only)
+ */
+
+export function useGetLeagueDayPicks<
+  TData = Awaited<ReturnType<typeof getLeagueDayPicks>>,
+  TError = ErrorType<unknown>,
+>(
+  leagueId: number,
+  params?: GetLeagueDayPicksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueDayPicks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLeagueDayPicksQueryOptions(
+    leagueId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get league details

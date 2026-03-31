@@ -8,7 +8,7 @@ import {
   gamesTable,
   playerStatLinesTable,
 } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, inArray, desc } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -160,6 +160,79 @@ router.get("/lineups/today", async (req, res): Promise<void> => {
     res.json({ ...lineup, picks: picksWithData });
   } catch (err) {
     req.log.error({ err }, "Failed to get today's lineup");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/lineups/history", async (req, res): Promise<void> => {
+  try {
+    const userId = parseInt(req.query.userId as string);
+    if (isNaN(userId)) {
+      res.status(400).json({ error: "userId is required" });
+      return;
+    }
+
+    const lineups = await db
+      .select({
+        lineupId: lineupsTable.id,
+        slateId: lineupsTable.slateId,
+        submittedAt: lineupsTable.submittedAt,
+        totalScore: lineupsTable.totalScore,
+        gameDate: slatesTable.gameDate,
+      })
+      .from(lineupsTable)
+      .innerJoin(slatesTable, eq(lineupsTable.slateId, slatesTable.id))
+      .where(eq(lineupsTable.userId, userId))
+      .orderBy(desc(slatesTable.gameDate))
+      .limit(30);
+
+    if (lineups.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const lineupIds = lineups.map((l) => l.lineupId);
+
+    const picks = await db
+      .select({
+        lineupId: lineupPicksTable.lineupId,
+        playerId: lineupPicksTable.playerId,
+        positionSlot: lineupPicksTable.positionSlot,
+        fantasyScore: lineupPicksTable.fantasyScore,
+        playerName: playersTable.name,
+        playerTeam: playersTable.team,
+        playerPosition: playersTable.position,
+      })
+      .from(lineupPicksTable)
+      .innerJoin(playersTable, eq(lineupPicksTable.playerId, playersTable.id))
+      .where(inArray(lineupPicksTable.lineupId, lineupIds));
+
+    const picksByLineup = new Map<number, typeof picks>();
+    for (const pick of picks) {
+      const existing = picksByLineup.get(pick.lineupId) ?? [];
+      existing.push(pick);
+      picksByLineup.set(pick.lineupId, existing);
+    }
+
+    const history = lineups.map((lineup) => ({
+      lineupId: lineup.lineupId,
+      slateId: lineup.slateId,
+      gameDate: lineup.gameDate,
+      submittedAt: lineup.submittedAt,
+      totalScore: lineup.totalScore,
+      picks: (picksByLineup.get(lineup.lineupId) ?? []).map((p) => ({
+        playerId: p.playerId,
+        positionSlot: p.positionSlot,
+        fantasyScore: p.fantasyScore,
+        playerName: p.playerName,
+        playerTeam: p.playerTeam,
+        playerPosition: p.playerPosition,
+      })),
+    }));
+
+    res.json(history);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get lineup history");
     res.status(500).json({ error: "Internal server error" });
   }
 });

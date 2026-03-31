@@ -8,12 +8,35 @@ import {
   TouchableOpacity,
   View,
   useColorScheme,
+  ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
 import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
+import {
+  useGetProfileStats,
+  useGetLineupHistory,
+} from "@workspace/api-client-react";
+
+function computeStreak(history: Array<{ totalScore: string | null }>): number {
+  let streak = 0;
+  for (const entry of history) {
+    const score = parseFloat(entry.totalScore ?? "0");
+    if (score > 0) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function formatDate(dateStr: string): string {
+  const date = new Date(dateStr + "T00:00:00");
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 export default function ProfileScreen() {
   const colorScheme = useColorScheme();
@@ -23,7 +46,28 @@ export default function ProfileScreen() {
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const { user, logout } = useUser();
 
+  const { data: profileStats, isLoading: statsLoading } = useGetProfileStats(
+    user?.userId ?? 0,
+    { query: { enabled: !!user } }
+  );
+
+  const { data: history, isLoading: historyLoading } = useGetLineupHistory(
+    { userId: user?.userId ?? 0 },
+    { query: { enabled: !!user } }
+  );
+
   const initial = user?.username?.[0]?.toUpperCase() ?? "?";
+
+  const totalScore = history
+    ? history.reduce((sum, entry) => sum + parseFloat(entry.totalScore ?? "0"), 0)
+    : 0;
+
+  const allTimeRank = profileStats?.allTimeRank ?? null;
+
+  const streak = history ? computeStreak(history) : 0;
+
+  const leagueWins = profileStats?.leagueWins ?? 0;
+  const leagueLosses = profileStats?.leagueLosses ?? 0;
 
   const handleLogout = () => {
     Alert.alert(
@@ -35,6 +79,8 @@ export default function ProfileScreen() {
       ]
     );
   };
+
+  const isLoading = statsLoading || historyLoading;
 
   return (
     <ScrollView
@@ -50,31 +96,117 @@ export default function ProfileScreen() {
           <Text style={styles.avatarInitial}>{initial}</Text>
         </View>
         <Text style={styles.profileName}>{user?.username ?? "Fan"}</Text>
-        <Text style={styles.profileSub}>Start making picks to build your record</Text>
+        <Text style={styles.profileSub}>
+          {history && history.length > 0
+            ? `${history.length} day${history.length !== 1 ? "s" : ""} of picks`
+            : "Start making picks to build your record"}
+        </Text>
       </View>
 
       <View style={styles.statsRow}>
         {[
-          { label: "Total Pts", value: "0" },
-          { label: "Global Rank", value: "—" },
-          { label: "Streak", value: "0" },
+          {
+            label: "Total Pts",
+            value: isLoading ? null : totalScore.toFixed(1),
+          },
+          {
+            label: "All-Time Rank",
+            value: isLoading ? null : allTimeRank ? `#${allTimeRank}` : "—",
+          },
+          {
+            label: "Streak",
+            value: isLoading ? null : streak > 0 ? `${streak}🔥` : "0",
+          },
         ].map((stat, i) => (
           <View key={i} style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.statValue, { color: colors.text }]}>{stat.value}</Text>
+            {isLoading || stat.value === null ? (
+              <ActivityIndicator color={Colors.primary} size="small" />
+            ) : (
+              <Text style={[styles.statValue, { color: colors.text }]}>{stat.value}</Text>
+            )}
             <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{stat.label}</Text>
           </View>
         ))}
       </View>
 
+      {(leagueWins > 0 || leagueLosses > 0) && (
+        <View style={[styles.wlCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.wlTitle, { color: colors.textSecondary }]}>LEAGUE RECORD (ALL-TIME)</Text>
+          <View style={styles.wlRow}>
+            <View style={styles.wlStat}>
+              <Text style={[styles.wlValue, { color: Colors.primary }]}>{leagueWins}</Text>
+              <Text style={[styles.wlLabel, { color: colors.textSecondary }]}>Wins</Text>
+            </View>
+            <View style={[styles.wlDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.wlStat}>
+              <Text style={[styles.wlValue, { color: colors.text }]}>{leagueLosses}</Text>
+              <Text style={[styles.wlLabel, { color: colors.textSecondary }]}>Losses</Text>
+            </View>
+            <View style={[styles.wlDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.wlStat}>
+              <Text style={[styles.wlValue, { color: colors.text }]}>
+                {leagueWins + leagueLosses > 0
+                  ? `${Math.round((leagueWins / (leagueWins + leagueLosses)) * 100)}%`
+                  : "—"}
+              </Text>
+              <Text style={[styles.wlLabel, { color: colors.textSecondary }]}>Win Rate</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>PICK HISTORY</Text>
-        <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="clock" size={32} color={colors.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No picks yet</Text>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            Your pick history will appear here once you submit your first lineup.
-          </Text>
-        </View>
+
+        {historyLoading ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ActivityIndicator color={Colors.primary} />
+          </View>
+        ) : !history || history.length === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="clock" size={32} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No picks yet</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+              Your pick history will appear here once you submit your first lineup.
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.historyList, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {history.map((entry, index) => {
+              const score = parseFloat(entry.totalScore ?? "0");
+              const hasScore = score > 0;
+              return (
+                <View
+                  key={entry.lineupId}
+                  style={[
+                    styles.historyRow,
+                    index < history.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.historyLeft}>
+                    <Text style={[styles.historyDate, { color: colors.text }]}>
+                      {formatDate(entry.gameDate)}
+                    </Text>
+                    <Text style={[styles.historyPickCount, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {entry.picks.length > 0
+                        ? entry.picks.slice(0, 3).map(p => p.playerName.split(" ").pop()).join(", ") + (entry.picks.length > 3 ? "..." : "")
+                        : `${entry.picks.length} picks`}
+                    </Text>
+                  </View>
+                  <View style={styles.historyRight}>
+                    <Text style={[
+                      styles.historyScore,
+                      { color: hasScore ? Colors.primary : colors.textSecondary }
+                    ]}>
+                      {hasScore ? score.toFixed(1) : "—"}
+                    </Text>
+                    <Text style={[styles.historyScoreLabel, { color: colors.textSecondary }]}>pts</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </View>
 
       <TouchableOpacity
@@ -137,7 +269,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 20,
     gap: 10,
-    marginBottom: 24,
+    marginBottom: 16,
   },
   statCard: {
     flex: 1,
@@ -145,16 +277,54 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     alignItems: "center",
+    minHeight: 68,
+    justifyContent: "center",
   },
   statValue: {
-    fontSize: 22,
+    fontSize: 18,
     fontFamily: "Inter_700Bold",
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontFamily: "Inter_500Medium",
     letterSpacing: 0.3,
     marginTop: 2,
+    textAlign: "center",
+  },
+  wlCard: {
+    marginHorizontal: 20,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 20,
+  },
+  wlTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  wlRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  wlStat: {
+    flex: 1,
+    alignItems: "center",
+  },
+  wlValue: {
+    fontSize: 24,
+    fontFamily: "Inter_700Bold",
+  },
+  wlLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  wlDivider: {
+    width: 1,
+    height: 40,
+    marginHorizontal: 8,
   },
   section: {
     marginHorizontal: 20,
@@ -182,6 +352,38 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     lineHeight: 18,
+  },
+  historyList: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  historyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  historyLeft: { flex: 1 },
+  historyDate: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  historyPickCount: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  historyRight: {
+    alignItems: "flex-end",
+  },
+  historyScore: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+  },
+  historyScoreLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
   },
   settingsRow: {
     flexDirection: "row",

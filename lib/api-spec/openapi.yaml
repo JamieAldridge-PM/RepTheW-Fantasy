@@ -516,6 +516,27 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /lineups/history:
+    get:
+      operationId: getLineupHistory
+      tags: [lineups]
+      summary: Get user's lineup history
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lineup history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LineupHistoryEntry"
+
   /lineups/today:
     get:
       operationId: getTodayLineup
@@ -561,6 +582,25 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/LeaderboardEntry"
+
+  /leaderboard/profile/{userId}:
+    get:
+      operationId: getProfileStats
+      tags: [leaderboard]
+      summary: Get all-time stats for a user profile
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Profile stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileStats"
 
   /leaderboard/league/{leagueId}:
     get:
@@ -647,6 +687,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/League"
+
+  /leagues/{leagueId}/picks:
+    get:
+      operationId: getLeagueDayPicks
+      tags: [leagues]
+      summary: Get member picks for a given day (visible after lock only)
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: date
+          in: query
+          schema:
+            type: string
+          description: Date in YYYY-MM-DD format (defaults to today)
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Requesting user ID (used to verify league membership)
+      responses:
+        "200":
+          description: Member picks for the day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeagueDayPicks"
 
   /leagues/{leagueId}:
     get:
@@ -1000,6 +1070,130 @@ components:
         - stl
         - blk
         - tov
+
+    LeagueMemberDayPick:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        playerName:
+          type: string
+        playerTeam:
+          type: string
+        positionSlot:
+          type: string
+        fantasyScore:
+          type: string
+          nullable: true
+      required:
+        - playerId
+        - playerName
+        - playerTeam
+        - positionSlot
+
+    LeagueMemberLineup:
+      type: object
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        totalScore:
+          type: string
+          nullable: true
+        picks:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeagueMemberDayPick"
+      required:
+        - userId
+        - username
+        - picks
+
+    LeagueDayPicks:
+      type: object
+      properties:
+        date:
+          type: string
+        locked:
+          type: boolean
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeagueMemberLineup"
+      required:
+        - date
+        - locked
+        - members
+
+    ProfileStats:
+      type: object
+      properties:
+        userId:
+          type: integer
+        allTimeRank:
+          type: integer
+          nullable: true
+        totalUsers:
+          type: integer
+        leagueWins:
+          type: integer
+        leagueLosses:
+          type: integer
+      required:
+        - userId
+        - totalUsers
+        - leagueWins
+        - leagueLosses
+
+    LineupHistoryPick:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        positionSlot:
+          type: string
+        fantasyScore:
+          type: string
+          nullable: true
+        playerName:
+          type: string
+        playerTeam:
+          type: string
+        playerPosition:
+          type: string
+      required:
+        - playerId
+        - positionSlot
+        - playerName
+        - playerTeam
+        - playerPosition
+
+    LineupHistoryEntry:
+      type: object
+      properties:
+        lineupId:
+          type: integer
+        slateId:
+          type: integer
+        gameDate:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        totalScore:
+          type: string
+          nullable: true
+        picks:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineupHistoryPick"
+      required:
+        - lineupId
+        - slateId
+        - gameDate
+        - picks
 
     LeaderboardEntry:
       type: object
