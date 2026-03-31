@@ -20,7 +20,7 @@ import Colors from "@/constants/colors";
 
 interface PlayerPickerModalProps {
   visible: boolean;
-  position: "G" | "F" | "C";
+  position: "G" | "F" | "FLEX";
   selectedPlayerIds: number[];
   onSelect: (player: Player) => void;
   onClose: () => void;
@@ -30,6 +30,7 @@ const POSITION_LABELS: Record<string, string> = {
   G: "Guard",
   F: "Forward",
   C: "Center",
+  FLEX: "Wild Card",
 };
 
 const TEAM_COLORS: Record<string, string> = {
@@ -60,9 +61,11 @@ export default function PlayerPickerModal({
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
 
+  const positionFilter = position === "FLEX" ? undefined : position;
+
   const { data: players = [], isLoading } = useQuery({
-    queryKey: getGetPlayersQueryKey({ position }),
-    queryFn: () => getPlayers({ position }),
+    queryKey: getGetPlayersQueryKey({ position: positionFilter }),
+    queryFn: () => getPlayers({ position: positionFilter }),
     enabled: visible,
   });
 

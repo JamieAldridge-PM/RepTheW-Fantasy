@@ -16,8 +16,8 @@ router.post("/lineups", async (req, res): Promise<void> => {
   try {
     const { userId, slateId, picks } = req.body;
 
-    if (!userId || !slateId || !picks || picks.length !== 5) {
-      res.status(400).json({ error: "userId, slateId, and 5 picks are required" });
+    if (!userId || !slateId || !picks || picks.length !== 3) {
+      res.status(400).json({ error: "userId, slateId, and 3 picks are required" });
       return;
     }
 

@@ -29,7 +29,7 @@ import { useUser } from "@/contexts/UserContext";
 import PlayerPickerModal from "@/components/PlayerPickerModal";
 import { useLockCountdown } from "@/hooks/useLockCountdown";
 
-type SlotPosition = "G" | "F" | "C";
+type SlotPosition = "G" | "F" | "FLEX";
 
 interface PickSlot {
   position: SlotPosition;
@@ -38,22 +38,20 @@ interface PickSlot {
 
 const INITIAL_SLOTS: PickSlot[] = [
   { position: "G", player: null },
-  { position: "G", player: null },
   { position: "F", player: null },
-  { position: "F", player: null },
-  { position: "C", player: null },
+  { position: "FLEX", player: null },
 ];
 
 const POSITION_FULL: Record<SlotPosition, string> = {
   G: "Guard",
   F: "Forward",
-  C: "Center",
+  FLEX: "Wild Card",
 };
 
 const SLOT_COLOR: Record<SlotPosition, string> = {
   G: "#F97316",
   F: "#0D9488",
-  C: "#7E22CE",
+  FLEX: "#6366F1",
 };
 
 export default function PicksScreen() {
@@ -124,7 +122,7 @@ export default function PicksScreen() {
   });
 
   const filledCount = slots.filter((s) => s.player !== null).length;
-  const allFilled = filledCount === 5;
+  const allFilled = filledCount === 3;
   const canSubmit = allFilled && !isLocked;
   const selectedPlayerIds = slots.map((s) => s.player?.id ?? -1).filter((id) => id !== -1);
 
@@ -262,7 +260,7 @@ export default function PicksScreen() {
         <View style={styles.header}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
           <Text style={[styles.headerSub, { color: colors.textSecondary }]}>
-            {filledCount}/5 players selected
+            {filledCount}/3 players selected
           </Text>
         </View>
 
@@ -365,7 +363,7 @@ export default function PicksScreen() {
             <>
               <Feather name="lock" size={18} color="#FFFFFF" />
               <Text style={styles.submitText}>
-                {allFilled ? "Lock In My Lineup" : `Select ${5 - filledCount} more player${5 - filledCount !== 1 ? "s" : ""}`}
+                {allFilled ? "Lock In My Lineup" : `Select ${3 - filledCount} more player${3 - filledCount !== 1 ? "s" : ""}`}
               </Text>
             </>
           )}
