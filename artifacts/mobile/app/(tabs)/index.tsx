@@ -230,9 +230,9 @@ export default function HomeScreen() {
                   <Feather name="clock" size={18} color="#FFFFFF" />
                   <View style={styles.pickStatusText}>
                     <Text style={styles.pickStatusTitle}>
-                      {countdownLabel || "Pick your 5 players"}
+                      {countdownLabel || "Pick your 3 players"}
                     </Text>
-                    <Text style={styles.pickStatusSub}>Select 5 players before tip-off</Text>
+                    <Text style={styles.pickStatusSub}>Select 3 players before tip-off</Text>
                   </View>
                   <TouchableOpacity onPress={() => router.push("/(tabs)/picks")} style={styles.pickNowBtn}>
                     <Text style={styles.pickNowText}>Pick Now</Text>
