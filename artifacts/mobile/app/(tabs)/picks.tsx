@@ -9,6 +9,7 @@ import {
 } from "@workspace/api-client-react";
 import type { Player } from "@workspace/api-client-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -63,6 +64,7 @@ export default function PicksScreen() {
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const { user } = useUser();
   const qc = useQueryClient();
+  const router = useRouter();
 
   const [slots, setSlots] = useState<PickSlot[]>(INITIAL_SLOTS);
   const [openSlotIdx, setOpenSlotIdx] = useState<number | null>(null);
@@ -179,6 +181,14 @@ export default function PicksScreen() {
             <Text style={styles.lockedSub}>Your picks are locked. Check the Live tab for your score.</Text>
           </View>
         </View>
+        <TouchableOpacity
+          style={styles.lockedInButton}
+          onPress={() => router.push("/(tabs)/live")}
+          activeOpacity={0.85}
+        >
+          <Feather name="lock" size={18} color="#FFFFFF" />
+          <Text style={styles.lockedInButtonText}>Locked In</Text>
+        </TouchableOpacity>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>YOUR LINEUP</Text>
         </View>
@@ -576,6 +586,22 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     marginTop: 2,
     lineHeight: 18,
+  },
+  lockedInButton: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 14,
+    backgroundColor: "#16A34A",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+  },
+  lockedInButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
   },
   lockedSlot: {
     flexDirection: "row",
