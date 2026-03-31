@@ -15,7 +15,130 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary Create or get user
+ * @summary Send OTP to phone number via SMS
+ */
+export const SendOtpBody = zod.object({
+  phone: zod.string(),
+});
+
+export const SendOtpResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Verify OTP code and return session token
+ */
+export const VerifyOtpBody = zod.object({
+  phone: zod.string(),
+  code: zod.string(),
+  username: zod.string().optional(),
+});
+
+export const VerifyOtpResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.number(),
+    username: zod.string(),
+    email: zod.string().nullish(),
+    phone: zod.string().nullish(),
+    authProvider: zod.string().nullish(),
+    authProviderId: zod.string().nullish(),
+    favoriteTeam: zod.string().nullish(),
+    favoriteTeams: zod.array(zod.string()),
+    createdAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Sign in with Google ID token
+ */
+export const AuthWithGoogleBody = zod.object({
+  idToken: zod.string(),
+  username: zod.string().optional(),
+});
+
+export const AuthWithGoogleResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.number(),
+    username: zod.string(),
+    email: zod.string().nullish(),
+    phone: zod.string().nullish(),
+    authProvider: zod.string().nullish(),
+    authProviderId: zod.string().nullish(),
+    favoriteTeam: zod.string().nullish(),
+    favoriteTeams: zod.array(zod.string()),
+    createdAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Sign in with Apple identity token
+ */
+export const AuthWithAppleBody = zod.object({
+  identityToken: zod.string(),
+  username: zod.string().optional(),
+});
+
+export const AuthWithAppleResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.number(),
+    username: zod.string(),
+    email: zod.string().nullish(),
+    phone: zod.string().nullish(),
+    authProvider: zod.string().nullish(),
+    authProviderId: zod.string().nullish(),
+    favoriteTeam: zod.string().nullish(),
+    favoriteTeams: zod.array(zod.string()),
+    createdAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Get the currently authenticated user
+ */
+export const GetCurrentUserHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetCurrentUserResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.string().nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
+  favoriteTeams: zod.array(zod.string()),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Set the current user's favorite team
+ */
+export const SetFavoriteTeamHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const SetFavoriteTeamBody = zod.object({
+  favoriteTeam: zod.string(),
+});
+
+export const SetFavoriteTeamResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.string().nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
+  favoriteTeams: zod.array(zod.string()),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Create or get user (legacy username flow)
  */
 export const CreateUserBody = zod.object({
   username: zod.string(),
@@ -26,7 +149,11 @@ export const CreateUserBody = zod.object({
 export const CreateUserResponse = zod.object({
   id: zod.number(),
   username: zod.string(),
-  email: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.string().nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
   createdAt: zod.coerce.date(),
 });
@@ -41,7 +168,11 @@ export const GetUserParams = zod.object({
 export const GetUserResponse = zod.object({
   id: zod.number(),
   username: zod.string(),
-  email: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.string().nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
   createdAt: zod.coerce.date(),
 });

@@ -1,0 +1,251 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import { usersTable } from "@workspace/db";
+import { eq, or } from "drizzle-orm";
+import { signToken } from "../lib/auth.js";
+
+const router: IRouter = Router();
+
+const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+const TWILIO_VERIFY_SERVICE_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const APPLE_CLIENT_ID = process.env.APPLE_CLIENT_ID;
+const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID;
+const APPLE_KEY_ID = process.env.APPLE_KEY_ID;
+const APPLE_PRIVATE_KEY = process.env.APPLE_PRIVATE_KEY;
+
+function twilioConfigured(): boolean {
+  return !!(TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN && TWILIO_VERIFY_SERVICE_SID);
+}
+
+function googleConfigured(): boolean {
+  return !!GOOGLE_CLIENT_ID;
+}
+
+function appleConfigured(): boolean {
+  return !!(APPLE_CLIENT_ID && APPLE_TEAM_ID && APPLE_KEY_ID && APPLE_PRIVATE_KEY);
+}
+
+function generateUsername(base: string): string {
+  const clean = base.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16) || "fan";
+  return `${clean}${Math.floor(Math.random() * 9000) + 1000}`;
+}
+
+async function upsertUserByProvider(
+  provider: "phone" | "google" | "apple",
+  providerId: string,
+  fields: { email?: string; phone?: string; username?: string }
+) {
+  const existing = await db
+    .select()
+    .from(usersTable)
+    .where(
+      or(
+        eq(usersTable.authProvider, provider),
+        provider === "phone"
+          ? eq(usersTable.phone, providerId)
+          : eq(usersTable.authProviderId, providerId)
+      )
+    );
+
+  const matchingProvider = existing.find(
+    (u) =>
+      (provider === "phone" && u.phone === providerId) ||
+      (provider !== "phone" && u.authProviderId === providerId)
+  );
+
+  if (matchingProvider) {
+    return matchingProvider;
+  }
+
+  const username = fields.username ?? generateUsername(fields.email ?? providerId);
+
+  const uniqueUsername = await ensureUniqueUsername(username);
+
+  const inserted = await db
+    .insert(usersTable)
+    .values({
+      username: uniqueUsername,
+      email: fields.email ?? null,
+      phone: fields.phone ?? null,
+      authProvider: provider,
+      authProviderId: provider === "phone" ? null : providerId,
+      favoriteTeams: [],
+    })
+    .returning();
+
+  return inserted[0];
+}
+
+async function ensureUniqueUsername(base: string): Promise<string> {
+  let candidate = base;
+  let attempts = 0;
+  while (attempts < 10) {
+    const existing = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.username, candidate));
+    if (existing.length === 0) return candidate;
+    candidate = `${base}${Math.floor(Math.random() * 9000) + 1000}`;
+    attempts++;
+  }
+  return `${base}${Date.now()}`;
+}
+
+router.post("/auth/send-otp", async (req, res): Promise<void> => {
+  if (!twilioConfigured()) {
+    res.status(503).json({ error: "Phone authentication is not configured" });
+    return;
+  }
+
+  const { phone } = req.body as { phone?: string };
+  if (!phone) {
+    res.status(400).json({ error: "phone is required" });
+    return;
+  }
+
+  try {
+    const twilio = (await import("twilio")).default;
+    const client = twilio(TWILIO_ACCOUNT_SID!, TWILIO_AUTH_TOKEN!);
+    await client.verify.v2
+      .services(TWILIO_VERIFY_SERVICE_SID!)
+      .verifications.create({ to: phone, channel: "sms" });
+    res.json({ message: "OTP sent" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to send OTP");
+    res.status(500).json({ error: "Failed to send OTP" });
+  }
+});
+
+router.post("/auth/verify-otp", async (req, res): Promise<void> => {
+  if (!twilioConfigured()) {
+    res.status(503).json({ error: "Phone authentication is not configured" });
+    return;
+  }
+
+  const { phone, code, username } = req.body as {
+    phone?: string;
+    code?: string;
+    username?: string;
+  };
+
+  if (!phone || !code) {
+    res.status(400).json({ error: "phone and code are required" });
+    return;
+  }
+
+  try {
+    const twilio = (await import("twilio")).default;
+    const client = twilio(TWILIO_ACCOUNT_SID!, TWILIO_AUTH_TOKEN!);
+    const check = await client.verify.v2
+      .services(TWILIO_VERIFY_SERVICE_SID!)
+      .verificationChecks.create({ to: phone, code });
+
+    if (check.status !== "approved") {
+      res.status(400).json({ error: "Invalid or expired code" });
+      return;
+    }
+
+    const user = await upsertUserByProvider("phone", phone, { phone, username });
+    const token = signToken({ userId: user!.id, username: user!.username });
+    res.json({ token, user });
+  } catch (err) {
+    req.log.error({ err }, "Failed to verify OTP");
+    res.status(500).json({ error: "Failed to verify OTP" });
+  }
+});
+
+router.post("/auth/google", async (req, res): Promise<void> => {
+  if (!googleConfigured()) {
+    res.status(503).json({ error: "Google authentication is not configured" });
+    return;
+  }
+
+  const { idToken, username } = req.body as {
+    idToken?: string;
+    username?: string;
+  };
+
+  if (!idToken) {
+    res.status(400).json({ error: "idToken is required" });
+    return;
+  }
+
+  try {
+    const { OAuth2Client } = await import("google-auth-library");
+    const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+    const ticket = await client.verifyIdToken({
+      idToken,
+      audience: GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    if (!payload || !payload.sub) {
+      res.status(400).json({ error: "Invalid Google token" });
+      return;
+    }
+
+    const user = await upsertUserByProvider("google", payload.sub, {
+      email: payload.email,
+      username: username ?? payload.name,
+    });
+    const token = signToken({ userId: user!.id, username: user!.username });
+    res.json({ token, user });
+  } catch (err) {
+    req.log.error({ err }, "Failed to verify Google token");
+    res.status(400).json({ error: "Invalid Google token" });
+  }
+});
+
+router.post("/auth/apple", async (req, res): Promise<void> => {
+  if (!appleConfigured()) {
+    res.status(503).json({ error: "Apple authentication is not configured" });
+    return;
+  }
+
+  const { identityToken, username } = req.body as {
+    identityToken?: string;
+    username?: string;
+  };
+
+  if (!identityToken) {
+    res.status(400).json({ error: "identityToken is required" });
+    return;
+  }
+
+  try {
+    const jwksClient = (await import("jwks-rsa")).default;
+    const jwt = (await import("jsonwebtoken")).default;
+
+    const header = JSON.parse(
+      Buffer.from(identityToken.split(".")[0], "base64url").toString()
+    ) as { kid: string; alg: string };
+
+    const keyClient = jwksClient({
+      jwksUri: "https://appleid.apple.com/auth/keys",
+      cache: true,
+      rateLimit: true,
+    });
+
+    const key = await keyClient.getSigningKey(header.kid);
+    const publicKey = key.getPublicKey();
+
+    const decoded = jwt.verify(identityToken, publicKey, {
+      algorithms: ["RS256"],
+      audience: APPLE_CLIENT_ID,
+      issuer: "https://appleid.apple.com",
+    }) as { sub: string; email?: string };
+
+    const user = await upsertUserByProvider("apple", decoded.sub, {
+      email: decoded.email,
+      username: username ?? decoded.email?.split("@")[0],
+    });
+    const token = signToken({ userId: user!.id, username: user!.username });
+    res.json({ token, user });
+  } catch (err) {
+    req.log.error({ err }, "Failed to verify Apple token");
+    res.status(400).json({ error: "Invalid Apple token" });
+  }
+});
+
+export default router;

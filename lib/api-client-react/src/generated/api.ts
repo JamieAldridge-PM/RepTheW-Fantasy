@@ -17,6 +17,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AppleAuthRequest,
+  AuthResponse,
   CreateGameRequest,
   CreateLeagueRequest,
   CreatePlayerRequest,
@@ -35,6 +37,7 @@ import type {
   GetPlayersParams,
   GetSlatesParams,
   GetTodayLineupParams,
+  GoogleAuthRequest,
   HealthStatus,
   JoinLeagueRequest,
   LeaderboardEntry,
@@ -46,6 +49,9 @@ import type {
   LineupWithPicks,
   Player,
   ProfileStats,
+  SendOtpRequest,
+  SendOtpResponse,
+  SetFavoriteTeamRequest,
   SlateWithGames,
   SubmitLineupRequest,
   UpdateGameRequest,
@@ -54,6 +60,7 @@ import type {
   UpdateStatsRequest,
   UpdateStatsResponse,
   User,
+  VerifyOtpRequest,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -141,7 +148,510 @@ export function useHealthCheck<
 }
 
 /**
- * @summary Create or get user
+ * @summary Send OTP to phone number via SMS
+ */
+export const getSendOtpUrl = () => {
+  return `/api/auth/send-otp`;
+};
+
+export const sendOtp = async (
+  sendOtpRequest: SendOtpRequest,
+  options?: RequestInit,
+): Promise<SendOtpResponse> => {
+  return customFetch<SendOtpResponse>(getSendOtpUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(sendOtpRequest),
+  });
+};
+
+export const getSendOtpMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendOtp>>,
+    TError,
+    { data: BodyType<SendOtpRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof sendOtp>>,
+  TError,
+  { data: BodyType<SendOtpRequest> },
+  TContext
+> => {
+  const mutationKey = ["sendOtp"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof sendOtp>>,
+    { data: BodyType<SendOtpRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return sendOtp(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SendOtpMutationResult = NonNullable<
+  Awaited<ReturnType<typeof sendOtp>>
+>;
+export type SendOtpMutationBody = BodyType<SendOtpRequest>;
+export type SendOtpMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Send OTP to phone number via SMS
+ */
+export const useSendOtp = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendOtp>>,
+    TError,
+    { data: BodyType<SendOtpRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof sendOtp>>,
+  TError,
+  { data: BodyType<SendOtpRequest> },
+  TContext
+> => {
+  return useMutation(getSendOtpMutationOptions(options));
+};
+
+/**
+ * @summary Verify OTP code and return session token
+ */
+export const getVerifyOtpUrl = () => {
+  return `/api/auth/verify-otp`;
+};
+
+export const verifyOtp = async (
+  verifyOtpRequest: VerifyOtpRequest,
+  options?: RequestInit,
+): Promise<AuthResponse> => {
+  return customFetch<AuthResponse>(getVerifyOtpUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(verifyOtpRequest),
+  });
+};
+
+export const getVerifyOtpMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    TError,
+    { data: BodyType<VerifyOtpRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof verifyOtp>>,
+  TError,
+  { data: BodyType<VerifyOtpRequest> },
+  TContext
+> => {
+  const mutationKey = ["verifyOtp"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    { data: BodyType<VerifyOtpRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return verifyOtp(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VerifyOtpMutationResult = NonNullable<
+  Awaited<ReturnType<typeof verifyOtp>>
+>;
+export type VerifyOtpMutationBody = BodyType<VerifyOtpRequest>;
+export type VerifyOtpMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Verify OTP code and return session token
+ */
+export const useVerifyOtp = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    TError,
+    { data: BodyType<VerifyOtpRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof verifyOtp>>,
+  TError,
+  { data: BodyType<VerifyOtpRequest> },
+  TContext
+> => {
+  return useMutation(getVerifyOtpMutationOptions(options));
+};
+
+/**
+ * @summary Sign in with Google ID token
+ */
+export const getAuthWithGoogleUrl = () => {
+  return `/api/auth/google`;
+};
+
+export const authWithGoogle = async (
+  googleAuthRequest: GoogleAuthRequest,
+  options?: RequestInit,
+): Promise<AuthResponse> => {
+  return customFetch<AuthResponse>(getAuthWithGoogleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(googleAuthRequest),
+  });
+};
+
+export const getAuthWithGoogleMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof authWithGoogle>>,
+    TError,
+    { data: BodyType<GoogleAuthRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof authWithGoogle>>,
+  TError,
+  { data: BodyType<GoogleAuthRequest> },
+  TContext
+> => {
+  const mutationKey = ["authWithGoogle"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof authWithGoogle>>,
+    { data: BodyType<GoogleAuthRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return authWithGoogle(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AuthWithGoogleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof authWithGoogle>>
+>;
+export type AuthWithGoogleMutationBody = BodyType<GoogleAuthRequest>;
+export type AuthWithGoogleMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Sign in with Google ID token
+ */
+export const useAuthWithGoogle = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof authWithGoogle>>,
+    TError,
+    { data: BodyType<GoogleAuthRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof authWithGoogle>>,
+  TError,
+  { data: BodyType<GoogleAuthRequest> },
+  TContext
+> => {
+  return useMutation(getAuthWithGoogleMutationOptions(options));
+};
+
+/**
+ * @summary Sign in with Apple identity token
+ */
+export const getAuthWithAppleUrl = () => {
+  return `/api/auth/apple`;
+};
+
+export const authWithApple = async (
+  appleAuthRequest: AppleAuthRequest,
+  options?: RequestInit,
+): Promise<AuthResponse> => {
+  return customFetch<AuthResponse>(getAuthWithAppleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(appleAuthRequest),
+  });
+};
+
+export const getAuthWithAppleMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof authWithApple>>,
+    TError,
+    { data: BodyType<AppleAuthRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof authWithApple>>,
+  TError,
+  { data: BodyType<AppleAuthRequest> },
+  TContext
+> => {
+  const mutationKey = ["authWithApple"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof authWithApple>>,
+    { data: BodyType<AppleAuthRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return authWithApple(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AuthWithAppleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof authWithApple>>
+>;
+export type AuthWithAppleMutationBody = BodyType<AppleAuthRequest>;
+export type AuthWithAppleMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Sign in with Apple identity token
+ */
+export const useAuthWithApple = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof authWithApple>>,
+    TError,
+    { data: BodyType<AppleAuthRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof authWithApple>>,
+  TError,
+  { data: BodyType<AppleAuthRequest> },
+  TContext
+> => {
+  return useMutation(getAuthWithAppleMutationOptions(options));
+};
+
+/**
+ * @summary Get the currently authenticated user
+ */
+export const getGetCurrentUserUrl = () => {
+  return `/api/users/me`;
+};
+
+export const getCurrentUser = async (options?: RequestInit): Promise<User> => {
+  return customFetch<User>(getGetCurrentUserUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCurrentUserQueryKey = () => {
+  return [`/api/users/me`] as const;
+};
+
+export const getGetCurrentUserQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCurrentUserQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentUser>>> = ({
+    signal,
+  }) => getCurrentUser({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCurrentUserQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCurrentUser>>
+>;
+export type GetCurrentUserQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get the currently authenticated user
+ */
+
+export function useGetCurrentUser<
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCurrentUserQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Set the current user's favorite team
+ */
+export const getSetFavoriteTeamUrl = () => {
+  return `/api/users/me/team`;
+};
+
+export const setFavoriteTeam = async (
+  setFavoriteTeamRequest: SetFavoriteTeamRequest,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getSetFavoriteTeamUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(setFavoriteTeamRequest),
+  });
+};
+
+export const getSetFavoriteTeamMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setFavoriteTeam>>,
+    TError,
+    { data: BodyType<SetFavoriteTeamRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setFavoriteTeam>>,
+  TError,
+  { data: BodyType<SetFavoriteTeamRequest> },
+  TContext
+> => {
+  const mutationKey = ["setFavoriteTeam"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setFavoriteTeam>>,
+    { data: BodyType<SetFavoriteTeamRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setFavoriteTeam(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetFavoriteTeamMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setFavoriteTeam>>
+>;
+export type SetFavoriteTeamMutationBody = BodyType<SetFavoriteTeamRequest>;
+export type SetFavoriteTeamMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Set the current user's favorite team
+ */
+export const useSetFavoriteTeam = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setFavoriteTeam>>,
+    TError,
+    { data: BodyType<SetFavoriteTeamRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setFavoriteTeam>>,
+  TError,
+  { data: BodyType<SetFavoriteTeamRequest> },
+  TContext
+> => {
+  return useMutation(getSetFavoriteTeamMutationOptions(options));
+};
+
+/**
+ * @summary Create or get user (legacy username flow)
  */
 export const getCreateUserUrl = () => {
   return `/api/users`;
@@ -204,7 +714,7 @@ export type CreateUserMutationBody = BodyType<CreateUserRequest>;
 export type CreateUserMutationError = ErrorType<unknown>;
 
 /**
- * @summary Create or get user
+ * @summary Create or get user (legacy username flow)
  */
 export const useCreateUser = <
   TError = ErrorType<unknown>,
@@ -2590,7 +3100,7 @@ export const useJoinLeague = <
  */
 export const getGetLeagueDayPicksUrl = (
   leagueId: number,
-  params?: GetLeagueDayPicksParams,
+  params: GetLeagueDayPicksParams,
 ) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2609,7 +3119,7 @@ export const getGetLeagueDayPicksUrl = (
 
 export const getLeagueDayPicks = async (
   leagueId: number,
-  params?: GetLeagueDayPicksParams,
+  params: GetLeagueDayPicksParams,
   options?: RequestInit,
 ): Promise<LeagueDayPicks> => {
   return customFetch<LeagueDayPicks>(
@@ -2636,7 +3146,7 @@ export const getGetLeagueDayPicksQueryOptions = <
   TError = ErrorType<unknown>,
 >(
   leagueId: number,
-  params?: GetLeagueDayPicksParams,
+  params: GetLeagueDayPicksParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getLeagueDayPicks>>,
@@ -2682,7 +3192,7 @@ export function useGetLeagueDayPicks<
   TError = ErrorType<unknown>,
 >(
   leagueId: number,
-  params?: GetLeagueDayPicksParams,
+  params: GetLeagueDayPicksParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getLeagueDayPicks>>,

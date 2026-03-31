@@ -16,9 +16,46 @@ export interface ErrorResponse {
 export interface User {
   id: number;
   username: string;
-  email: string;
+  email?: string | null;
+  phone?: string | null;
+  authProvider?: string | null;
+  authProviderId?: string | null;
+  favoriteTeam?: string | null;
   favoriteTeams: string[];
   createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}
+
+export interface SendOtpRequest {
+  phone: string;
+}
+
+export interface SendOtpResponse {
+  message: string;
+}
+
+export interface VerifyOtpRequest {
+  phone: string;
+  code: string;
+  username?: string;
+}
+
+export interface GoogleAuthRequest {
+  idToken: string;
+  username?: string;
+}
+
+export interface AppleAuthRequest {
+  identityToken: string;
+  username?: string;
+}
+
+export interface SetFavoriteTeamRequest {
+  favoriteTeam: string;
 }
 
 export interface CreateUserRequest {
