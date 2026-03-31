@@ -51,9 +51,9 @@ function computeFantasyScore(stats: StatInput): number {
 }
 
 const POSITION_COLOR: Record<string, string> = {
-  G: Colors.secondary,
-  F: "#2E7D32",
-  C: "#7B1FA2",
+  G: "#F97316",
+  F: "#0D9488",
+  C: "#7E22CE",
 };
 
 function PulsingDot() {
