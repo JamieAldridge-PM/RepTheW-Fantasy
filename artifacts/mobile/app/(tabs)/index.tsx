@@ -266,7 +266,7 @@ export default function HomeScreen() {
               <View style={styles.picksCtaInner}>
                 <View>
                   <Text style={styles.picksCtaTitle}>Build Your Lineup</Text>
-                  <Text style={styles.picksCtaSub}>Pick 5 players · Lock before tip-off</Text>
+                  <Text style={styles.picksCtaSub}>Pick 3 players · Lock before tip-off</Text>
                 </View>
                 <Feather name="arrow-right" size={20} color="#FFFFFF" />
               </View>
