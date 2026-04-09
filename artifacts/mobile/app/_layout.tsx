@@ -33,7 +33,7 @@ function RootLayoutNav() {
     const inOnboarding = segments[0] === "onboarding";
     if (!user && !inOnboarding) {
       router.replace("/onboarding");
-    } else if (user && inOnboarding) {
+    } else if (user && user.favoriteTeam && inOnboarding) {
       router.replace("/(tabs)");
     }
   }, [user, isLoading, segments]);
