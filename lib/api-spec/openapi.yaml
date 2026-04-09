@@ -1015,6 +1015,7 @@ components:
         authProvider:
           type: string
           nullable: true
+          enum: [phone, google, apple]
         authProviderId:
           type: string
           nullable: true

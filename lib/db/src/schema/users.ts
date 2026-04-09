@@ -1,7 +1,10 @@
-import { pgTable, serial, text, timestamp, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, jsonb, uniqueIndex, check } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { sql } from "drizzle-orm";
 import { z } from "zod/v4";
+
+export const AUTH_PROVIDERS = ["phone", "google", "apple"] as const;
+export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
 
 export const usersTable = pgTable(
   "users",
@@ -18,6 +21,10 @@ export const usersTable = pgTable(
   },
   (table) => [
     uniqueIndex("users_phone_unique").on(table.phone).where(sql`${table.phone} IS NOT NULL`),
+    check(
+      "users_auth_provider_check",
+      sql`${table.authProvider} IS NULL OR ${table.authProvider} IN ('phone', 'google', 'apple')`
+    ),
   ]
 );
 

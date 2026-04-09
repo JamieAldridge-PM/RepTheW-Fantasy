@@ -13,12 +13,22 @@ export interface ErrorResponse {
   error: string;
 }
 
+export type UserAuthProvider =
+  | (typeof UserAuthProvider)[keyof typeof UserAuthProvider]
+  | null;
+
+export const UserAuthProvider = {
+  phone: "phone",
+  google: "google",
+  apple: "apple",
+} as const;
+
 export interface User {
   id: number;
   username: string;
   email?: string | null;
   phone?: string | null;
-  authProvider?: string | null;
+  authProvider?: UserAuthProvider;
   authProviderId?: string | null;
   favoriteTeam?: string | null;
   favoriteTeams: string[];
