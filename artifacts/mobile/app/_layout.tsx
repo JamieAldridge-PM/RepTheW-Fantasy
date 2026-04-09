@@ -28,19 +28,31 @@ function RootLayoutNav() {
   const segments = useSegments();
   const router = useRouter();
 
+  const inOnboarding = segments[0] === "onboarding";
+  const onboardingSubpage = segments[1] as string | undefined;
+
   useEffect(() => {
     if (isLoading) return;
-    const inOnboarding = segments[0] === "onboarding";
     if (!user && !inOnboarding) {
+      router.replace("/onboarding");
+    } else if (!user && inOnboarding && onboardingSubpage === "team") {
       router.replace("/onboarding");
     } else if (user && !user.favoriteTeam && !inOnboarding) {
       router.replace("/onboarding/team" as never);
     } else if (user && user.favoriteTeam && inOnboarding) {
       router.replace("/(tabs)");
     }
-  }, [user, isLoading, segments]);
+  }, [user, isLoading, inOnboarding, onboardingSubpage]);
 
   if (isLoading) return null;
+
+  const redirectPending =
+    (!user && !inOnboarding) ||
+    (!user && inOnboarding && onboardingSubpage === "team") ||
+    (!!user && !user.favoriteTeam && !inOnboarding) ||
+    (!!user && !!user.favoriteTeam && inOnboarding);
+
+  if (redirectPending) return null;
 
   return (
     <Stack screenOptions={{ headerBackTitle: "Back" }}>

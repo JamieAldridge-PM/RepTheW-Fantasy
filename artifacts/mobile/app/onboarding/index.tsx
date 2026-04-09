@@ -160,7 +160,7 @@ export default function WelcomeScreen() {
             <GoogleIcon />
           )}
           <Text style={styles.authButtonText}>
-            {googleEnabled ? "Continue with Google" : "Google (not configured)"}
+            {googleEnabled ? "Continue with Google" : "Google — Not Available"}
           </Text>
         </TouchableOpacity>
 
