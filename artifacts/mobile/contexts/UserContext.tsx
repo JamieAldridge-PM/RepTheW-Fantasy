@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createUser } from "@workspace/api-client-react";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
+import type { User } from "@workspace/api-client-react";
 import React, {
   createContext,
   useCallback,
@@ -8,21 +9,24 @@ import React, {
   useState,
 } from "react";
 
-interface UserSession {
+export interface UserSession {
   userId: number;
   username: string;
+  favoriteTeam: string | null;
+  token: string;
 }
 
 interface UserContextValue {
   user: UserSession | null;
   isLoading: boolean;
-  login: (username: string) => Promise<void>;
+  loginWithToken: (token: string, apiUser: User) => Promise<void>;
+  updateFavoriteTeam: (team: string) => void;
   logout: () => Promise<void>;
 }
 
 const UserContext = createContext<UserContextValue | null>(null);
 
-const STORAGE_KEY = "wnba_user_session";
+const STORAGE_KEY = "wnba_user_session_v2";
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSession | null>(null);
@@ -34,28 +38,42 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as UserSession;
           setUser(parsed);
+          setAuthTokenGetter(() => parsed.token);
         }
       })
       .catch(() => {})
       .finally(() => setIsLoading(false));
   }, []);
 
-  const login = useCallback(async (username: string) => {
-    const trimmed = username.trim();
-    if (!trimmed) throw new Error("Username cannot be empty");
-    const result = await createUser({ username: trimmed, email: `${trimmed.toLowerCase().replace(/\s+/g, "")}@wnbafan.app` });
-    const session: UserSession = { userId: result.id, username: result.username };
+  const loginWithToken = useCallback(async (token: string, apiUser: User) => {
+    const session: UserSession = {
+      userId: apiUser.id,
+      username: apiUser.username,
+      favoriteTeam: apiUser.favoriteTeam ?? null,
+      token,
+    };
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    setAuthTokenGetter(() => token);
     setUser(session);
+  }, []);
+
+  const updateFavoriteTeam = useCallback((team: string) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, favoriteTeam: team };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
   }, []);
 
   const logout = useCallback(async () => {
     await AsyncStorage.removeItem(STORAGE_KEY);
+    setAuthTokenGetter(null);
     setUser(null);
   }, []);
 
   return (
-    <UserContext.Provider value={{ user, isLoading, login, logout }}>
+    <UserContext.Provider value={{ user, isLoading, loginWithToken, updateFavoriteTeam, logout }}>
       {children}
     </UserContext.Provider>
   );
