@@ -1,10 +1,12 @@
 import { Feather } from "@expo/vector-icons";
 import { sendOtp } from "@workspace/api-client-react";
-import { router, type Href } from "expo-router";
+import { router } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -14,16 +16,51 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+interface Country {
+  flag: string;
+  name: string;
+  code: string;
+}
+
+const COUNTRIES: Country[] = [
+  { flag: "🇺🇸", name: "United States", code: "+1" },
+  { flag: "🇨🇦", name: "Canada", code: "+1" },
+  { flag: "🇬🇧", name: "United Kingdom", code: "+44" },
+  { flag: "🇦🇺", name: "Australia", code: "+61" },
+  { flag: "🇳🇿", name: "New Zealand", code: "+64" },
+  { flag: "🇮🇪", name: "Ireland", code: "+353" },
+  { flag: "🇩🇪", name: "Germany", code: "+49" },
+  { flag: "🇫🇷", name: "France", code: "+33" },
+  { flag: "🇪🇸", name: "Spain", code: "+34" },
+  { flag: "🇮🇹", name: "Italy", code: "+39" },
+  { flag: "🇳🇱", name: "Netherlands", code: "+31" },
+  { flag: "🇧🇪", name: "Belgium", code: "+32" },
+  { flag: "🇸🇪", name: "Sweden", code: "+46" },
+  { flag: "🇳🇴", name: "Norway", code: "+47" },
+  { flag: "🇩🇰", name: "Denmark", code: "+45" },
+  { flag: "🇵🇱", name: "Poland", code: "+48" },
+  { flag: "🇧🇷", name: "Brazil", code: "+55" },
+  { flag: "🇲🇽", name: "Mexico", code: "+52" },
+  { flag: "🇯🇵", name: "Japan", code: "+81" },
+  { flag: "🇰🇷", name: "South Korea", code: "+82" },
+  { flag: "🇨🇳", name: "China", code: "+86" },
+  { flag: "🇮🇳", name: "India", code: "+91" },
+  { flag: "🇿🇦", name: "South Africa", code: "+27" },
+  { flag: "🇳🇬", name: "Nigeria", code: "+234" },
+  { flag: "🇵🇭", name: "Philippines", code: "+63" },
+];
+
 export default function PhoneScreen() {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
 
-  const [countryCode] = useState("+1");
+  const [country, setCountry] = useState<Country>(COUNTRIES[0]);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [number, setNumber] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fullPhone = `${countryCode}${number.replace(/\D/g, "")}`;
+  const fullPhone = `${country.code}${number.replace(/\D/g, "")}`;
 
   const handleSend = async () => {
     const digits = number.replace(/\D/g, "");
@@ -35,10 +72,9 @@ export default function PhoneScreen() {
     setLoading(true);
     try {
       await sendOtp({ phone: fullPhone });
-      router.push({
-        pathname: "/onboarding/otp" as Href,
-        params: { phone: fullPhone },
-      });
+      router.push(
+        `/onboarding/otp?phone=${encodeURIComponent(fullPhone)}` as never
+      );
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Couldn't send code. Try again.";
@@ -53,73 +89,131 @@ export default function PhoneScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View
-        style={[
-          styles.container,
-          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
-        ]}
+    <>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Feather name="arrow-left" size={22} color="rgba(255,255,255,0.8)" />
-        </TouchableOpacity>
-
-        <View style={styles.content}>
-          <Text style={styles.title}>What's your number?</Text>
-          <Text style={styles.subtitle}>
-            We'll send a 6-digit code to verify it's you.
-          </Text>
-
-          <View style={[styles.inputRow, error ? styles.inputRowError : null]}>
-            <View style={styles.countryCode}>
-              <Text style={styles.countryCodeText}>{countryCode}</Text>
-            </View>
-            <View style={styles.divider} />
-            <TextInput
-              ref={inputRef}
-              style={styles.input}
-              placeholder="(555) 000-0000"
-              placeholderTextColor="rgba(255,255,255,0.3)"
-              value={number}
-              onChangeText={(t) => {
-                setNumber(t);
-                setError(null);
-              }}
-              keyboardType="phone-pad"
-              autoFocus
-              maxLength={14}
-              returnKeyType="send"
-              onSubmitEditing={handleSend}
-            />
-          </View>
-
-          {error && <Text style={styles.errorText}>{error}</Text>}
-
+        <View
+          style={[
+            styles.container,
+            { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+          ]}
+        >
           <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
-            onPress={handleSend}
-            disabled={loading}
-            activeOpacity={0.85}
+            style={styles.backButton}
+            onPress={() => router.back()}
           >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <>
-                <Text style={styles.buttonText}>Send Code</Text>
-                <Feather name="arrow-right" size={18} color="#FFFFFF" />
-              </>
-            )}
+            <Feather name="arrow-left" size={22} color="rgba(255,255,255,0.8)" />
           </TouchableOpacity>
 
-          <Text style={styles.disclaimer}>
-            Standard SMS rates may apply.
-          </Text>
+          <View style={styles.content}>
+            <Text style={styles.title}>What's your number?</Text>
+            <Text style={styles.subtitle}>
+              We'll send a 6-digit code to verify it's you.
+            </Text>
+
+            <View style={[styles.inputRow, error ? styles.inputRowError : null]}>
+              <TouchableOpacity
+                style={styles.countryButton}
+                onPress={() => setPickerVisible(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.flag}>{country.flag}</Text>
+                <Text style={styles.countryCodeText}>{country.code}</Text>
+                <Feather
+                  name="chevron-down"
+                  size={14}
+                  color="rgba(255,255,255,0.5)"
+                />
+              </TouchableOpacity>
+              <View style={styles.divider} />
+              <TextInput
+                ref={inputRef}
+                style={styles.input}
+                placeholder="(555) 000-0000"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                value={number}
+                onChangeText={(t) => {
+                  setNumber(t);
+                  setError(null);
+                }}
+                keyboardType="phone-pad"
+                autoFocus
+                maxLength={14}
+                returnKeyType="send"
+                onSubmitEditing={handleSend}
+              />
+            </View>
+
+            {error && <Text style={styles.errorText}>{error}</Text>}
+
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSend}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text style={styles.buttonText}>Send Code</Text>
+                  <Feather name="arrow-right" size={18} color="#FFFFFF" />
+                </>
+              )}
+            </TouchableOpacity>
+
+            <Text style={styles.disclaimer}>Standard SMS rates may apply.</Text>
+          </View>
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+
+      <Modal
+        visible={pickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPickerVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setPickerVisible(false)}
+        >
+          <View
+            style={[styles.pickerSheet, { paddingBottom: insets.bottom + 16 }]}
+          >
+            <View style={styles.pickerHandle} />
+            <Text style={styles.pickerTitle}>Select Country</Text>
+            <FlatList
+              data={COUNTRIES}
+              keyExtractor={(item) => item.name}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    styles.countryRow,
+                    item.name === country.name && styles.countryRowSelected,
+                  ]}
+                  onPress={() => {
+                    setCountry(item);
+                    setPickerVisible(false);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.rowFlag}>{item.flag}</Text>
+                  <Text style={styles.rowName}>{item.name}</Text>
+                  <Text style={styles.rowCode}>{item.code}</Text>
+                  {item.name === country.name && (
+                    <Feather name="check" size={16} color="#FF6B35" />
+                  )}
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </>
   );
 }
 
@@ -166,14 +260,19 @@ const styles = StyleSheet.create({
   inputRowError: {
     borderColor: "#EF4444",
   },
-  countryCode: {
-    paddingHorizontal: 14,
+  countryButton: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    paddingHorizontal: 12,
+    gap: 6,
+    height: "100%",
+  },
+  flag: {
+    fontSize: 20,
   },
   countryCodeText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
   },
   divider: {
@@ -215,5 +314,60 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  pickerSheet: {
+    backgroundColor: "#1E2E50",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    maxHeight: "70%",
+  },
+  pickerHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignSelf: "center",
+    marginBottom: 16,
+  },
+  pickerTitle: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  countryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 13,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    gap: 12,
+  },
+  countryRowSelected: {
+    backgroundColor: "rgba(255,107,53,0.12)",
+  },
+  rowFlag: {
+    fontSize: 22,
+    width: 30,
+    textAlign: "center",
+  },
+  rowName: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+  },
+  rowCode: {
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
   },
 });

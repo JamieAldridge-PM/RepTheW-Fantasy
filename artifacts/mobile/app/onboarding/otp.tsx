@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { verifyOtp } from "@workspace/api-client-react";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -95,7 +95,7 @@ export default function OtpScreen() {
       if (result.user.favoriteTeam) {
         router.replace("/(tabs)");
       } else {
-        router.replace("/onboarding/team" as Href);
+        router.replace("/onboarding/team" as never);
       }
     } catch {
       setError("Incorrect code. Please try again.");
