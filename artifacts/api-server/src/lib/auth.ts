@@ -1,7 +1,11 @@
 import jwt from "jsonwebtoken";
 import type { Request, Response, NextFunction } from "express";
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret-change-in-production";
+const _jwtSecretRaw = process.env.JWT_SECRET;
+if (!_jwtSecretRaw) {
+  throw new Error("JWT_SECRET environment variable is required but not set.");
+}
+const JWT_SECRET: string = _jwtSecretRaw;
 
 export interface JwtPayload {
   userId: number;
@@ -21,7 +25,7 @@ export function signToken(payload: JwtPayload): string {
 }
 
 export function verifyToken(token: string): JwtPayload {
-  return jwt.verify(token, JWT_SECRET) as JwtPayload;
+  return jwt.verify(token, JWT_SECRET) as unknown as JwtPayload;
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {

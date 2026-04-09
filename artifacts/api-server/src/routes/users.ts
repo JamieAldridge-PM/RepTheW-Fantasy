@@ -3,7 +3,6 @@ import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../lib/auth.js";
-import { signToken } from "../lib/auth.js";
 
 const router: IRouter = Router();
 
@@ -26,9 +25,7 @@ router.post("/users", async (req, res): Promise<void> => {
       .where(eq(usersTable.email, email));
 
     if (existing.length > 0) {
-      const user = existing[0];
-      const token = signToken({ userId: user!.id, username: user!.username });
-      res.json({ ...user, token });
+      res.json(existing[0]);
       return;
     }
 
@@ -37,9 +34,7 @@ router.post("/users", async (req, res): Promise<void> => {
       .values({ username, email, favoriteTeams: favoriteTeams || [] })
       .returning();
 
-    const user = inserted[0]!;
-    const token = signToken({ userId: user.id, username: user.username });
-    res.json({ ...user, token });
+    res.json(inserted[0]);
   } catch (err) {
     req.log.error({ err }, "Failed to create user");
     res.status(500).json({ error: "Internal server error" });

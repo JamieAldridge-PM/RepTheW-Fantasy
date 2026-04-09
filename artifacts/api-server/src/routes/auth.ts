@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db";
-import { eq, or } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { signToken } from "../lib/auth.js";
 
 const router: IRouter = Router();
@@ -37,26 +37,21 @@ async function upsertUserByProvider(
   providerId: string,
   fields: { email?: string; phone?: string; username?: string }
 ) {
+  const whereClause =
+    provider === "phone"
+      ? eq(usersTable.phone, providerId)
+      : and(
+          eq(usersTable.authProvider, provider),
+          eq(usersTable.authProviderId, providerId)
+        );
+
   const existing = await db
     .select()
     .from(usersTable)
-    .where(
-      or(
-        eq(usersTable.authProvider, provider),
-        provider === "phone"
-          ? eq(usersTable.phone, providerId)
-          : eq(usersTable.authProviderId, providerId)
-      )
-    );
+    .where(whereClause);
 
-  const matchingProvider = existing.find(
-    (u) =>
-      (provider === "phone" && u.phone === providerId) ||
-      (provider !== "phone" && u.authProviderId === providerId)
-  );
-
-  if (matchingProvider) {
-    return matchingProvider;
+  if (existing.length > 0) {
+    return existing[0];
   }
 
   const username = fields.username ?? generateUsername(fields.email ?? providerId);
