@@ -88,15 +88,23 @@ async function ensureUniqueUsername(base: string): Promise<string> {
   return `${base}${Date.now()}`;
 }
 
-router.post("/auth/send-otp", async (req, res): Promise<void> => {
-  if (!twilioConfigured()) {
-    res.status(503).json({ error: "Phone authentication is not configured" });
-    return;
-  }
+const DEV_OTP_CODE = "000000";
+const isDev = process.env.NODE_ENV !== "production";
 
+router.post("/auth/send-otp", async (req, res): Promise<void> => {
   const { phone } = req.body as { phone?: string };
   if (!phone) {
     res.status(400).json({ error: "phone is required" });
+    return;
+  }
+
+  if (!twilioConfigured()) {
+    if (isDev) {
+      req.log.info({ phone }, `DEV MODE: OTP bypassed — use code ${DEV_OTP_CODE}`);
+      res.json({ message: "OTP sent (dev mode)" });
+      return;
+    }
+    res.status(503).json({ error: "Phone authentication is not configured" });
     return;
   }
 
@@ -114,11 +122,6 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
 });
 
 router.post("/auth/verify-otp", async (req, res): Promise<void> => {
-  if (!twilioConfigured()) {
-    res.status(503).json({ error: "Phone authentication is not configured" });
-    return;
-  }
-
   const { phone, code, username } = req.body as {
     phone?: string;
     code?: string;
@@ -127,6 +130,21 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
 
   if (!phone || !code) {
     res.status(400).json({ error: "phone and code are required" });
+    return;
+  }
+
+  if (!twilioConfigured()) {
+    if (isDev) {
+      if (code !== DEV_OTP_CODE) {
+        res.status(400).json({ error: "Invalid code. In dev mode use 000000" });
+        return;
+      }
+      const user = await upsertUserByProvider("phone", phone, { phone, username });
+      const token = signToken({ userId: user!.id, username: user!.username });
+      res.json({ token, user });
+      return;
+    }
+    res.status(503).json({ error: "Phone authentication is not configured" });
     return;
   }
 
