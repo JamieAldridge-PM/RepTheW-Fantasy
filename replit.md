@@ -2,7 +2,9 @@
 
 ## Overview
 
-WNBA Prediction App — a fandom-first mobile app POC. Pick 5 WNBA players, lock before tip-off, and track your fantasy score live during games. Compete on global and friend league leaderboards.
+**Full Court** — a fandom-first WNBA mobile app. Pick 3 players before tip-off and track your fantasy score live during games. Compete on global and friend league leaderboards.
+
+**Brand**: Full Court (Direction B). Coral primary (#FF4D6D), indigo secondary (#2C2A6E), golden accent (#FFD166), cream surface (#FFF8F5), dark background (#18163D). Display font: Plus Jakarta Sans. Body font: Inter.
 
 ## Stack
 

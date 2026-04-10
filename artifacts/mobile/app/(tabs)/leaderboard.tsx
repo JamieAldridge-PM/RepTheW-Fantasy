@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   headerSub: {
@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
   leagueDetailName: {
     color: "#FFFFFF",
     fontSize: 20,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   leagueDetailSub: {
     color: "rgba(255,255,255,0.6)",

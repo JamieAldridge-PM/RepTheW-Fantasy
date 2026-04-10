@@ -121,9 +121,9 @@ export default function WelcomeScreen() {
         <View style={styles.iconWrap}>
           <Text style={styles.iconEmoji}>🏀</Text>
         </View>
-        <Text style={styles.appName}>Court Vision</Text>
+        <Text style={styles.appName}>Full Court</Text>
         <Text style={styles.tagline}>
-          Pick 3 players before tip-off.{"\n"}Track your score live. Compete with fans.
+          Your crew. Your picks. Game day, every day.{"\n"}Join the group chat that runs the court.
         </Text>
       </View>
 
@@ -207,7 +207,7 @@ function AppleIcon() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A2744",
+    backgroundColor: "#18163D",
     paddingHorizontal: 24,
     justifyContent: "space-between",
   },
@@ -222,24 +222,24 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 26,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,77,109,0.15)",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: "rgba(255,77,109,0.25)",
   },
   iconEmoji: {
     fontSize: 44,
   },
   appName: {
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 36,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -1,
   },
   tagline: {
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,248,245,0.6)",
     fontSize: 16,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   errorText: {
-    color: "#EF4444",
+    color: "#FF4D6D",
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: "#FF6B35",
+    backgroundColor: "#FF4D6D",
     borderRadius: 14,
     height: 52,
     paddingHorizontal: 20,
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
     color: "#000000",
   },
   disclaimer: {
-    color: "rgba(255,255,255,0.3)",
+    color: "rgba(255,248,245,0.3)",
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     textAlign: "center",

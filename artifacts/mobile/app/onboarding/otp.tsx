@@ -118,7 +118,7 @@ export default function OtpScreen() {
       ]}
     >
       <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-        <Feather name="arrow-left" size={22} color="rgba(255,255,255,0.8)" />
+        <Feather name="arrow-left" size={22} color="rgba(255,248,245,0.8)" />
       </TouchableOpacity>
 
       <View style={styles.content}>
@@ -182,7 +182,7 @@ export default function OtpScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A2744",
+    backgroundColor: "#18163D",
     paddingHorizontal: 24,
   },
   backButton: {
@@ -197,13 +197,13 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   title: {
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   subtitle: {
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,248,245,0.55)",
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     lineHeight: 22,
@@ -223,26 +223,27 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "rgba(255,255,255,0.15)",
     textAlign: "center",
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 22,
     fontFamily: "Inter_700Bold",
   },
   codeBoxFilled: {
-    borderColor: "#FF6B35",
-    backgroundColor: "rgba(255,107,53,0.12)",
+    borderColor: "#FF4D6D",
+    backgroundColor: "rgba(255,77,109,0.12)",
   },
   codeBoxError: {
-    borderColor: "#EF4444",
+    borderColor: "#FF4D6D",
+    backgroundColor: "rgba(255,77,109,0.08)",
   },
   errorText: {
-    color: "#EF4444",
+    color: "#FF4D6D",
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     marginTop: -4,
   },
   button: {
-    backgroundColor: "#FF6B35",
+    backgroundColor: "#FF4D6D",
     borderRadius: 14,
     height: 52,
     alignItems: "center",
@@ -253,14 +254,14 @@ const styles = StyleSheet.create({
   buttonText: {
     color: "#FFFFFF",
     fontSize: 16,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   resendButton: {
     alignItems: "center",
     paddingVertical: 8,
   },
   resendText: {
-    color: "rgba(255,255,255,0.45)",
+    color: "rgba(255,248,245,0.45)",
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     textDecorationLine: "underline",

@@ -33,6 +33,6 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    color: "#F97316",
+    color: "#FF4D6D",
   },
 });

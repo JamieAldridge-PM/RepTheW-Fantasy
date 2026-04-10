@@ -124,7 +124,7 @@ export default function JoinLeagueScreen() {
 
     return (
       <>
-        <Feather name="alert-circle" size={40} color="#EF4444" style={styles.statusIcon} />
+        <Feather name="alert-circle" size={40} color={Colors.primary} style={styles.statusIcon} />
         <Text style={[styles.title, { color: colors.text }]}>Couldn't join</Text>
         <Text style={[styles.sub, { color: colors.textSecondary }]}>{errorMsg}</Text>
         <TouchableOpacity

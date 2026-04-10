@@ -104,7 +104,7 @@ export default function PhoneScreen() {
             style={styles.backButton}
             onPress={() => router.back()}
           >
-            <Feather name="arrow-left" size={22} color="rgba(255,255,255,0.8)" />
+            <Feather name="arrow-left" size={22} color="rgba(255,248,245,0.8)" />
           </TouchableOpacity>
 
           <View style={styles.content}>
@@ -124,7 +124,7 @@ export default function PhoneScreen() {
                 <Feather
                   name="chevron-down"
                   size={14}
-                  color="rgba(255,255,255,0.5)"
+                  color="rgba(255,248,245,0.5)"
                 />
               </TouchableOpacity>
               <View style={styles.divider} />
@@ -132,7 +132,7 @@ export default function PhoneScreen() {
                 ref={inputRef}
                 style={styles.input}
                 placeholder="(555) 000-0000"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor="rgba(255,248,245,0.3)"
                 value={number}
                 onChangeText={(t) => {
                   setNumber(t);
@@ -205,7 +205,7 @@ export default function PhoneScreen() {
                   <Text style={styles.rowName}>{item.name}</Text>
                   <Text style={styles.rowCode}>{item.code}</Text>
                   {item.name === country.name && (
-                    <Feather name="check" size={16} color="#FF6B35" />
+                    <Feather name="check" size={16} color="#FF4D6D" />
                   )}
                 </TouchableOpacity>
               )}
@@ -218,7 +218,7 @@ export default function PhoneScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: "#1A2744" },
+  flex: { flex: 1, backgroundColor: "#18163D" },
   container: {
     flex: 1,
     paddingHorizontal: 24,
@@ -235,13 +235,13 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   title: {
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   subtitle: {
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,248,245,0.55)",
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     lineHeight: 22,
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   inputRowError: {
-    borderColor: "#EF4444",
+    borderColor: "#FF4D6D",
   },
   countryButton: {
     flexDirection: "row",
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   countryCodeText: {
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
   },
@@ -283,18 +283,18 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingHorizontal: 14,
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 17,
     fontFamily: "Inter_400Regular",
   },
   errorText: {
-    color: "#EF4444",
+    color: "#FF4D6D",
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     marginTop: -4,
   },
   button: {
-    backgroundColor: "#FF6B35",
+    backgroundColor: "#FF4D6D",
     borderRadius: 14,
     height: 52,
     flexDirection: "row",
@@ -307,10 +307,10 @@ const styles = StyleSheet.create({
   buttonText: {
     color: "#FFFFFF",
     fontSize: 16,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   disclaimer: {
-    color: "rgba(255,255,255,0.3)",
+    color: "rgba(255,248,245,0.3)",
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   pickerSheet: {
-    backgroundColor: "#1E2E50",
+    backgroundColor: "#241F50",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 12,
@@ -337,9 +337,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   pickerTitle: {
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "PlusJakartaSans_700Bold",
     textAlign: "center",
     marginBottom: 12,
   },
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   countryRowSelected: {
-    backgroundColor: "rgba(255,107,53,0.12)",
+    backgroundColor: "rgba(255,77,109,0.12)",
   },
   rowFlag: {
     fontSize: 22,
@@ -361,12 +361,12 @@ const styles = StyleSheet.create({
   },
   rowName: {
     flex: 1,
-    color: "#FFFFFF",
+    color: "#FFF8F5",
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },
   rowCode: {
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,248,245,0.5)",
     fontSize: 14,
     fontFamily: "Inter_400Regular",
   },

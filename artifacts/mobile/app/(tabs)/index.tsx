@@ -196,7 +196,7 @@ export default function HomeScreen() {
         <>
           {hasPicked ? (
             <TouchableOpacity
-              style={[styles.pickStatusBanner, { backgroundColor: hasLiveGame ? "#EF4444" : "#16A34A" }]}
+              style={[styles.pickStatusBanner, { backgroundColor: hasLiveGame ? Colors.primary : "#16A34A" }]}
               onPress={() => router.push("/(tabs)/live")}
               activeOpacity={0.85}
             >
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   headerSub: {
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   pickStatusTitle: {
     color: "#FFFFFF",
     fontSize: 15,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   pickStatusSub: {
     color: "rgba(255,255,255,0.75)",
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   pickNowText: {
     color: "#FFFFFF",
     fontSize: 13,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   sectionHeader: {
     paddingHorizontal: 20,
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   },
   teamAbbr: {
     fontSize: 22,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   teamName: {
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#EF4444",
+    backgroundColor: "#FF4D6D",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 20,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   picksCtaTitle: {
     color: "#FFFFFF",
     fontSize: 17,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   picksCtaSub: {
     color: "rgba(255,255,255,0.7)",
@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 18,
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   emptyText: {
     fontSize: 14,

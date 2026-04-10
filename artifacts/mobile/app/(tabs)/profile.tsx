@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   profileCard: {
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   profileName: {
     color: "#FFFFFF",
     fontSize: 22,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   profileSub: {
     color: "rgba(255,255,255,0.6)",
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontSize: 18,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   statLabel: {
     fontSize: 10,
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   },
   wlValue: {
     fontSize: 24,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   wlLabel: {
     fontSize: 12,

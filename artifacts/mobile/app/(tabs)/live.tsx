@@ -51,9 +51,9 @@ function computeFantasyScore(stats: StatInput): number {
 }
 
 const POSITION_COLOR: Record<string, string> = {
-  G: "#F97316",
-  F: "#0D9488",
-  C: "#7E22CE",
+  G: "#FF4D6D",
+  F: "#2C2A6E",
+  C: "#FFD166",
 };
 
 function PulsingDot() {
@@ -237,7 +237,7 @@ export default function LiveScreen() {
       }, 0)
     : 0;
 
-  const scoreBg = hasLiveGame ? "#EF4444" : allFinal ? "#16A34A" : Colors.secondary;
+  const scoreBg = hasLiveGame ? Colors.primary : allFinal ? "#16A34A" : Colors.secondary;
 
   return (
     <ScrollView
@@ -349,14 +349,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   liveIndicator: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#EF4444",
+    backgroundColor: "#FF4D6D",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 20,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   scoreValue: {
     color: "#FFFFFF",
     fontSize: 64,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -2,
     lineHeight: 72,
     marginTop: 4,
@@ -487,7 +487,7 @@ const styles = StyleSheet.create({
   },
   pickScore: {
     fontSize: 20,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
   },
   pickScoreLabel: {
     fontSize: 11,

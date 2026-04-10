@@ -49,9 +49,9 @@ const POSITION_FULL: Record<SlotPosition, string> = {
 };
 
 const SLOT_COLOR: Record<SlotPosition, string> = {
-  G: "#F97316",
-  F: "#0D9488",
-  FLEX: "#6366F1",
+  G: "#FF4D6D",
+  F: "#2C2A6E",
+  FLEX: "#FFD166",
 };
 
 export default function PicksScreen() {
@@ -338,7 +338,7 @@ export default function PicksScreen() {
             ].map(([stat, pts]) => (
               <View key={stat} style={styles.scoringItem}>
                 <Text style={[styles.scoringStat, { color: colors.text }]}>{stat}</Text>
-                <Text style={[styles.scoringPts, { color: Number(pts) < 0 ? "#EF4444" : Colors.primary }]}>
+                <Text style={[styles.scoringPts, { color: Number(pts) < 0 ? Colors.secondary : Colors.primary }]}>
                   {Number(pts) > 0 ? "+" : ""}{pts}
                 </Text>
               </View>
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 28,
-    fontFamily: "Inter_700Bold",
+    fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -0.5,
   },
   headerSub: {

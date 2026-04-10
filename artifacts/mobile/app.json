@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "WNBA Prediction App",
-    "slug": "mobile",
+    "name": "Full Court",
+    "slug": "full-court",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": "fullcourt",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.courtvision.app"
+      "bundleIdentifier": "com.fullcourt.app"
     },
     "android": {},
     "web": {
