@@ -190,7 +190,7 @@ router.post("/auth/google", async (req, res): Promise<void> => {
     const client = new OAuth2Client(GOOGLE_CLIENT_ID);
     const ticket = await client.verifyIdToken({
       idToken,
-      audience: GOOGLE_CLIENT_ID,
+      audience: [GOOGLE_CLIENT_ID!],
     });
     const payload = ticket.getPayload();
     if (!payload || !payload.sub) {

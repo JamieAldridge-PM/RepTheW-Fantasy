@@ -30,10 +30,7 @@ export default function WelcomeScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: GOOGLE_CLIENT_ID || "placeholder",
-    webClientId: GOOGLE_CLIENT_ID || "placeholder",
     iosClientId: GOOGLE_CLIENT_ID || "placeholder",
-    androidClientId: GOOGLE_CLIENT_ID || "placeholder",
   });
 
   useEffect(() => {
