@@ -1,9 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { verifyOtp } from "@workspace/api-client-react";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -25,6 +27,13 @@ export default function OtpScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refs = useRef<Array<TextInput | null>>(Array(CODE_LENGTH).fill(null));
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      refs.current[0]?.focus();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, []);
 
   const focusNext = (index: number) => {
     if (index < CODE_LENGTH - 1) {
@@ -111,6 +120,10 @@ export default function OtpScreen() {
     : "your number";
 
   return (
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
     <View
       style={[
         styles.container,
@@ -147,7 +160,6 @@ export default function OtpScreen() {
               keyboardType="number-pad"
               maxLength={CODE_LENGTH}
               selectTextOnFocus
-              autoFocus={i === 0}
             />
           ))}
         </View>
@@ -176,13 +188,14 @@ export default function OtpScreen() {
         </TouchableOpacity>
       </View>
     </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: "#18163D" },
   container: {
     flex: 1,
-    backgroundColor: "#18163D",
     paddingHorizontal: 24,
   },
   backButton: {
