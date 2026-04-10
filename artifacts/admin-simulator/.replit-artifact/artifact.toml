@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/admin-simulator/"
+title = "Admin Game Simulator"
+version = "1.0.0"
+id = "artifacts/admin-simulator"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/admin-simulator/" ]
+localPort = 23140
+
+[services.development]
+run = "pnpm --filter @workspace/admin-simulator run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/admin-simulator", "run", "build" ]
+publicDir = "artifacts/admin-simulator/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23140"
+BASE_PATH = "/admin-simulator/"

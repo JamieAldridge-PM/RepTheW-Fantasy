@@ -1,16 +1,16 @@
-const BASE_URL = "https://api.balldontlie.io/v1";
+const WNBA_BASE_URL = "https://api.balldontlie.io/wnba/v1";
 
 export interface BDLPlayer {
   id: number;
   first_name: string;
   last_name: string;
-  team?: { abbreviation: string };
 }
 
 export interface BDLPlayerStats {
-  id: number;
+  id?: number;
   player: BDLPlayer;
-  game: { id: number; status: string };
+  team?: { id: number; abbreviation: string; full_name: string };
+  game: { id: number; date: string; season: number };
   pts: number | null;
   reb: number | null;
   ast: number | null;
@@ -30,12 +30,16 @@ export interface BDLBoxScoreResponse {
 export interface BDLGame {
   id: number;
   status: string;
-  home_team_score: number;
-  visitor_team_score: number;
+  home_score: number;
+  away_score: number;
+  home_team?: { id: number; abbreviation: string; full_name: string };
+  visitor_team?: { id: number; abbreviation: string; full_name: string };
+  date?: string;
 }
 
 export interface BDLGamesResponse {
   data: BDLGame[];
+  meta?: { next_cursor?: number; per_page?: number };
 }
 
 export class BDLAuthError extends Error {
@@ -90,8 +94,8 @@ async function checkResponse(response: Response, endpoint: string): Promise<void
 }
 
 export async function fetchWnbaBoxScores(gameId: string): Promise<BDLPlayerStats[]> {
-  const endpoint = `/v1/wnba/box_scores?game_ids[]=${gameId}`;
-  const url = `${BASE_URL}/wnba/box_scores?game_ids[]=${gameId}`;
+  const endpoint = `/wnba/v1/player_stats?game_ids[]=${gameId}`;
+  const url = `${WNBA_BASE_URL}/player_stats?game_ids[]=${gameId}&per_page=100`;
   const response = await fetch(url, { headers: makeHeaders() });
   await checkResponse(response, endpoint);
   const json = (await response.json()) as BDLBoxScoreResponse;
@@ -101,8 +105,17 @@ export async function fetchWnbaBoxScores(gameId: string): Promise<BDLPlayerStats
 export async function fetchWnbaGames(gameIds: string[]): Promise<BDLGame[]> {
   if (gameIds.length === 0) return [];
   const params = gameIds.map((id) => `game_ids[]=${id}`).join("&");
-  const endpoint = `/v1/wnba/games?${params}`;
-  const url = `${BASE_URL}/wnba/games?${params}`;
+  const endpoint = `/wnba/v1/games?${params}`;
+  const url = `${WNBA_BASE_URL}/games?${params}`;
+  const response = await fetch(url, { headers: makeHeaders() });
+  await checkResponse(response, endpoint);
+  const json = (await response.json()) as BDLGamesResponse;
+  return json.data ?? [];
+}
+
+export async function fetchWnbaGamesByDate(date: string): Promise<BDLGame[]> {
+  const endpoint = `/wnba/v1/games?start_date=${date}&end_date=${date}&per_page=100`;
+  const url = `${WNBA_BASE_URL}/games?start_date=${date}&end_date=${date}&per_page=100`;
   const response = await fetch(url, { headers: makeHeaders() });
   await checkResponse(response, endpoint);
   const json = (await response.json()) as BDLGamesResponse;
@@ -111,7 +124,7 @@ export async function fetchWnbaGames(gameIds: string[]): Promise<BDLGame[]> {
 
 export function mapBDLStatusToInternal(bdlStatus: string): "scheduled" | "live" | "final" {
   const s = bdlStatus.toLowerCase();
-  if (s === "final" || s.startsWith("final/")) return "final";
+  if (s === "final" || s.startsWith("final/") || s === "post") return "final";
   if (s.includes(":") || s === "in progress" || s === "halftime") return "live";
   return "scheduled";
 }

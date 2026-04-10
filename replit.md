@@ -77,6 +77,29 @@ artifacts-monorepo/
 - `GET /api/leagues/:id` — league with members
 - `POST /api/admin/finalize-game` — finalize game, compute fantasy scores
 
+### Admin Simulator Routes (require x-admin-secret header)
+
+- `GET /api/admin/sim/games?date=YYYY-MM-DD` — search WNBA games by date (via BallDontLie)
+- `GET /api/admin/sim/box-score?bdlGameId=X` — fetch player stats for a game (via BallDontLie)
+- `POST /api/admin/sim/run` — run quarter-by-quarter simulation for 3 selected players
+
+## Admin Simulator Panel
+
+A web-based dev/testing tool at `/admin-simulator/` for validating the scoring engine with historical WNBA data.
+
+### Flow
+1. **Login gate** — enter ADMIN_SECRET to unlock the tool
+2. **Game search** — pick a date, search past WNBA games via BallDontLie API
+3. **Lineup builder** — browse player roster from the game, click to fill Guard/Forward/Wild Card slots
+4. **Simulation playback** — animated Q1→Q4 progression, cumulative stats + fantasy scores, final results card with WIN/LOSS badge
+
+### Key Details
+- Admin secret stored in sessionStorage as "admin_secret"
+- Sent as x-admin-secret header on all API calls
+- Stats distributed across 4 quarters using weighted random spread
+- Uses scoreStatLine() engine for per-quarter and cumulative scoring
+- WIN threshold: 100 fantasy points (configurable via POST body)
+
 ## Mobile Screens (5 tabs)
 
 1. **Home** — Today's slate, game cards, pick status badge
