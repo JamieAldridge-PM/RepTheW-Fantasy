@@ -7,6 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -118,9 +119,11 @@ export default function WelcomeScreen() {
       ]}
     >
       <View style={styles.hero}>
-        <View style={styles.iconWrap}>
-          <Text style={styles.iconEmoji}>🏀</Text>
-        </View>
+        <Image
+          source={require("../../assets/images/fc-icon.jpg")}
+          style={styles.iconImage}
+          resizeMode="cover"
+        />
         <Text style={styles.appName}>Full Court</Text>
         <Text style={styles.tagline}>
           Your crew. Your picks. Game day, every day.{"\n"}Join the group chat that runs the court.
@@ -218,19 +221,11 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingTop: 20,
   },
-  iconWrap: {
-    width: 88,
-    height: 88,
-    borderRadius: 26,
-    backgroundColor: "rgba(255,77,109,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
+  iconImage: {
+    width: 100,
+    height: 100,
+    borderRadius: 24,
     marginBottom: 4,
-    borderWidth: 1,
-    borderColor: "rgba(255,77,109,0.25)",
-  },
-  iconEmoji: {
-    fontSize: 44,
   },
   appName: {
     color: "#FFF8F5",
