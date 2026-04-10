@@ -95,7 +95,7 @@ router.get("/games/:gameId", async (req, res): Promise<void> => {
 
 router.post("/games", async (req, res): Promise<void> => {
   try {
-    const { homeTeam, awayTeam, tipOffAt } = req.body;
+    const { homeTeam, awayTeam, tipOffAt, externalId } = req.body;
 
     if (!homeTeam || !awayTeam || !tipOffAt) {
       res.status(400).json({ error: "homeTeam, awayTeam, and tipOffAt are required" });
@@ -109,6 +109,7 @@ router.post("/games", async (req, res): Promise<void> => {
         awayTeam,
         tipOffAt: new Date(tipOffAt),
         status: "scheduled",
+        externalId: externalId ?? null,
       })
       .returning();
 
@@ -127,13 +128,14 @@ router.put("/games/:gameId", async (req, res): Promise<void> => {
       return;
     }
 
-    const { homeTeam, awayTeam, tipOffAt, lockedAt, status } = req.body;
+    const { homeTeam, awayTeam, tipOffAt, lockedAt, status, externalId } = req.body;
     const updates: Record<string, unknown> = {};
 
     if (homeTeam !== undefined) updates.homeTeam = homeTeam;
     if (awayTeam !== undefined) updates.awayTeam = awayTeam;
     if (tipOffAt !== undefined) updates.tipOffAt = new Date(tipOffAt);
     if (lockedAt !== undefined) updates.lockedAt = lockedAt ? new Date(lockedAt) : null;
+    if (externalId !== undefined) updates.externalId = externalId ?? null;
     if (status !== undefined) {
       if (!["scheduled", "live", "final"].includes(status)) {
         res.status(400).json({ error: "status must be scheduled, live, or final" });

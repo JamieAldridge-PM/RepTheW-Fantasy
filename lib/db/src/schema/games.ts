@@ -9,6 +9,7 @@ export const gamesTable = pgTable("games", {
   tipOffAt: timestamp("tip_off_at", { withTimezone: true }).notNull(),
   lockedAt: timestamp("locked_at", { withTimezone: true }),
   status: text("status").notNull().default("scheduled"), // scheduled, live, final
+  externalId: text("external_id"),
 });
 
 export const insertGameSchema = createInsertSchema(gamesTable).omit({ id: true });
