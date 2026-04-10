@@ -70,6 +70,10 @@ export default function ProfileScreen() {
   const leagueLosses = profileStats?.leagueLosses ?? 0;
 
   const handleLogout = () => {
+    if (Platform.OS === "web") {
+      logout();
+      return;
+    }
     Alert.alert(
       "Sign Out?",
       "You'll need to sign in again to access your picks and leagues.",
