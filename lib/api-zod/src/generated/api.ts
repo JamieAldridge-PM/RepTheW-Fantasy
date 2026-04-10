@@ -701,6 +701,100 @@ export const GetLeagueResponse = zod.object({
 });
 
 /**
+ * @summary Get league opponents who submitted a lineup today
+ */
+export const GetLiveOpponentsQueryParams = zod.object({
+  userId: zod.coerce.number(),
+});
+
+export const GetLiveOpponentsResponseItem = zod.object({
+  userId: zod.number(),
+  username: zod.string(),
+  leagueId: zod.number(),
+  currentScore: zod.number(),
+});
+export const GetLiveOpponentsResponse = zod.array(GetLiveOpponentsResponseItem);
+
+/**
+ * @summary Get head-to-head matchup between two users for today
+ */
+export const GetLiveMatchupQueryParams = zod.object({
+  userId: zod.coerce.number(),
+  opponentId: zod.coerce.number(),
+});
+
+export const GetLiveMatchupResponse = zod.object({
+  myScore: zod.number(),
+  myWinPct: zod.number(),
+  opponentScore: zod.number(),
+  opponentWinPct: zod.number(),
+  myPicks: zod.array(
+    zod.object({
+      id: zod.number(),
+      playerId: zod.number(),
+      gameId: zod.number(),
+      positionSlot: zod.string(),
+      fantasyScore: zod.string().nullish(),
+      liveScore: zod.number().nullish(),
+      player: zod.object({
+        id: zod.number(),
+        name: zod.string(),
+        team: zod.string(),
+        position: zod.string(),
+        isActive: zod.boolean(),
+      }),
+      statLine: zod
+        .object({
+          id: zod.number(),
+          playerId: zod.number(),
+          gameId: zod.number(),
+          pts: zod.number(),
+          reb: zod.number(),
+          ast: zod.number(),
+          stl: zod.number(),
+          blk: zod.number(),
+          tov: zod.number(),
+          fantasyScore: zod.string().nullish(),
+        })
+        .nullish(),
+    }),
+  ),
+  opponentPicks: zod.array(
+    zod.object({
+      id: zod.number(),
+      playerId: zod.number(),
+      gameId: zod.number(),
+      positionSlot: zod.string(),
+      fantasyScore: zod.string().nullish(),
+      liveScore: zod.number().nullish(),
+      player: zod.object({
+        id: zod.number(),
+        name: zod.string(),
+        team: zod.string(),
+        position: zod.string(),
+        isActive: zod.boolean(),
+      }),
+      statLine: zod
+        .object({
+          id: zod.number(),
+          playerId: zod.number(),
+          gameId: zod.number(),
+          pts: zod.number(),
+          reb: zod.number(),
+          ast: zod.number(),
+          stl: zod.number(),
+          blk: zod.number(),
+          tov: zod.number(),
+          fantasyScore: zod.string().nullish(),
+        })
+        .nullish(),
+    }),
+  ),
+  locked: zod.boolean(),
+  hasOpponentLineup: zod.boolean(),
+});
+
+/**
  * Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.
  * @summary Push interim stat lines during a live game
  */

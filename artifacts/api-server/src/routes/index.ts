@@ -9,6 +9,7 @@ import lineupsRouter from "./lineups";
 import leaguesRouter from "./leagues";
 import leaderboardRouter from "./leaderboard";
 import adminRouter from "./admin";
+import liveRouter from "./live";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(lineupsRouter);
 router.use(leaguesRouter);
 router.use(leaderboardRouter);
 router.use(adminRouter);
+router.use(liveRouter);
 
 export default router;

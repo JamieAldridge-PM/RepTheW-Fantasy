@@ -33,6 +33,8 @@ import type {
   GetGlobalLeaderboardParams,
   GetLeagueDayPicksParams,
   GetLineupHistoryParams,
+  GetLiveMatchupParams,
+  GetLiveOpponentsParams,
   GetMyLeaguesParams,
   GetPlayersParams,
   GetSlatesParams,
@@ -47,6 +49,8 @@ import type {
   Lineup,
   LineupHistoryEntry,
   LineupWithPicks,
+  LiveMatchup,
+  LiveOpponent,
   Player,
   ProfileStats,
   SendOtpRequest,
@@ -3292,6 +3296,197 @@ export function useGetLeague<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetLeagueQueryOptions(leagueId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get league opponents who submitted a lineup today
+ */
+export const getGetLiveOpponentsUrl = (params: GetLiveOpponentsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/live/opponents?${stringifiedParams}`
+    : `/api/live/opponents`;
+};
+
+export const getLiveOpponents = async (
+  params: GetLiveOpponentsParams,
+  options?: RequestInit,
+): Promise<LiveOpponent[]> => {
+  return customFetch<LiveOpponent[]>(getGetLiveOpponentsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLiveOpponentsQueryKey = (
+  params?: GetLiveOpponentsParams,
+) => {
+  return [`/api/live/opponents`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetLiveOpponentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLiveOpponents>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetLiveOpponentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLiveOpponents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLiveOpponentsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLiveOpponents>>
+  > = ({ signal }) => getLiveOpponents(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLiveOpponents>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLiveOpponentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLiveOpponents>>
+>;
+export type GetLiveOpponentsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get league opponents who submitted a lineup today
+ */
+
+export function useGetLiveOpponents<
+  TData = Awaited<ReturnType<typeof getLiveOpponents>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetLiveOpponentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLiveOpponents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLiveOpponentsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get head-to-head matchup between two users for today
+ */
+export const getGetLiveMatchupUrl = (params: GetLiveMatchupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/live/matchup?${stringifiedParams}`
+    : `/api/live/matchup`;
+};
+
+export const getLiveMatchup = async (
+  params: GetLiveMatchupParams,
+  options?: RequestInit,
+): Promise<LiveMatchup> => {
+  return customFetch<LiveMatchup>(getGetLiveMatchupUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLiveMatchupQueryKey = (params?: GetLiveMatchupParams) => {
+  return [`/api/live/matchup`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetLiveMatchupQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLiveMatchup>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params: GetLiveMatchupParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLiveMatchup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetLiveMatchupQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getLiveMatchup>>> = ({
+    signal,
+  }) => getLiveMatchup(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLiveMatchup>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLiveMatchupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLiveMatchup>>
+>;
+export type GetLiveMatchupQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get head-to-head matchup between two users for today
+ */
+
+export function useGetLiveMatchup<
+  TData = Awaited<ReturnType<typeof getLiveMatchup>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params: GetLiveMatchupParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLiveMatchup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLiveMatchupQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

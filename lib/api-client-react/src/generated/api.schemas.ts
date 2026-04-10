@@ -368,6 +368,35 @@ export interface UpdateSlateRequest {
   gameIds?: number[];
 }
 
+export interface LiveOpponent {
+  userId: number;
+  username: string;
+  leagueId: number;
+  currentScore: number;
+}
+
+export interface LiveMatchupPick {
+  id: number;
+  playerId: number;
+  gameId: number;
+  positionSlot: string;
+  fantasyScore?: string | null;
+  liveScore?: number | null;
+  player: Player;
+  statLine?: PlayerStatLine | null;
+}
+
+export interface LiveMatchup {
+  myScore: number;
+  myWinPct: number;
+  opponentScore: number;
+  opponentWinPct: number;
+  myPicks: LiveMatchupPick[];
+  opponentPicks: LiveMatchupPick[];
+  locked: boolean;
+  hasOpponentLineup: boolean;
+}
+
 export type GetPlayersParams = {
   gameId?: number;
   team?: string;
@@ -427,4 +456,13 @@ export type GetLeagueDayPicksParams = {
    * Requesting user ID (used to verify league membership)
    */
   userId: number;
+};
+
+export type GetLiveOpponentsParams = {
+  userId: number;
+};
+
+export type GetLiveMatchupParams = {
+  userId: number;
+  opponentId: number;
 };
