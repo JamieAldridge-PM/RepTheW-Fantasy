@@ -71,11 +71,11 @@ export default function ProfileScreen() {
 
   const handleLogout = () => {
     Alert.alert(
-      "Change username?",
-      "This will clear your session and let you start fresh.",
+      "Sign Out?",
+      "You'll need to sign in again to access your picks and leagues.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Reset", style: "destructive", onPress: logout },
+        { text: "Sign Out", style: "destructive", onPress: logout },
       ]
     );
   };
@@ -213,9 +213,8 @@ export default function ProfileScreen() {
         style={[styles.settingsRow, { borderColor: colors.border }]}
         onPress={handleLogout}
       >
-        <Feather name="refresh-cw" size={18} color={colors.textSecondary} />
-        <Text style={[styles.settingsText, { color: colors.text }]}>Change username</Text>
-        <Feather name="chevron-right" size={18} color={colors.textSecondary} />
+        <Feather name="log-out" size={18} color={Colors.primary} />
+        <Text style={[styles.settingsText, { color: Colors.primary }]}>Sign Out</Text>
       </TouchableOpacity>
     </ScrollView>
   );
