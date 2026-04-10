@@ -5,10 +5,11 @@ import {
   playerStatLinesTable,
   lineupPicksTable,
   lineupsTable,
+  scoreEventsTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
-import { computeFantasyScore } from "../lib/scoring";
+import { scoreStatLine } from "../lib/scoring";
 
 const router: IRouter = Router();
 
@@ -35,22 +36,71 @@ type StatLineInput = {
   stl?: number;
   blk?: number;
   tov?: number;
+  oreb?: number;
+  fga?: number;
+  fta?: number;
+  q1Pts?: number;
+  q2Pts?: number;
+  q3Pts?: number;
+  q4Pts?: number;
+  clutchPts?: number;
+  clutchReb?: number;
+  clutchAst?: number;
+  clutchStl?: number;
+  clutchBlk?: number;
+  clutchTov?: number;
 };
 
 async function upsertStatLines(gameId: number, statLines: StatLineInput[]) {
   let statLinesWritten = 0;
 
   for (const statLine of statLines) {
-    const { playerId, pts, reb, ast, stl, blk, tov } = statLine;
-    const stats = {
-      pts: pts ?? 0,
-      reb: reb ?? 0,
-      ast: ast ?? 0,
-      stl: stl ?? 0,
-      blk: blk ?? 0,
-      tov: tov ?? 0,
+    const {
+      playerId,
+      pts = 0,
+      reb = 0,
+      ast = 0,
+      stl = 0,
+      blk = 0,
+      tov = 0,
+      oreb = 0,
+      fga = 0,
+      fta = 0,
+      q1Pts = 0,
+      q2Pts = 0,
+      q3Pts = 0,
+      q4Pts = 0,
+      clutchPts = 0,
+      clutchReb = 0,
+      clutchAst = 0,
+      clutchStl = 0,
+      clutchBlk = 0,
+      clutchTov = 0,
+    } = statLine;
+
+    const fullStats = {
+      pts,
+      reb,
+      ast,
+      stl,
+      blk,
+      tov,
+      oreb,
+      fga,
+      fta,
+      q1Pts,
+      q2Pts,
+      q3Pts,
+      q4Pts,
+      clutchPts,
+      clutchReb,
+      clutchAst,
+      clutchStl,
+      clutchBlk,
+      clutchTov,
     };
-    const fantasyScore = computeFantasyScore(stats);
+
+    const { events, fantasyScore } = scoreStatLine(fullStats);
     const fantasyScoreStr = fantasyScore.toString();
 
     const existing = await db
@@ -63,18 +113,43 @@ async function upsertStatLines(gameId: number, statLines: StatLineInput[]) {
         )
       );
 
+    let statLineId: number;
+
     if (existing.length > 0) {
+      statLineId = existing[0].id;
       await db
         .update(playerStatLinesTable)
-        .set({ ...stats, fantasyScore: fantasyScoreStr })
-        .where(eq(playerStatLinesTable.id, existing[0].id));
+        .set({ ...fullStats, fantasyScore: fantasyScoreStr })
+        .where(eq(playerStatLinesTable.id, statLineId));
+
+      // Remove old score events before re-inserting
+      await db
+        .delete(scoreEventsTable)
+        .where(eq(scoreEventsTable.playerStatLineId, statLineId));
     } else {
-      await db.insert(playerStatLinesTable).values({
-        playerId,
-        gameId,
-        ...stats,
-        fantasyScore: fantasyScoreStr,
-      });
+      const inserted = await db
+        .insert(playerStatLinesTable)
+        .values({
+          playerId,
+          gameId,
+          ...fullStats,
+          fantasyScore: fantasyScoreStr,
+        })
+        .returning({ id: playerStatLinesTable.id });
+      statLineId = inserted[0].id;
+    }
+
+    // Bulk-insert score events
+    if (events.length > 0) {
+      await db.insert(scoreEventsTable).values(
+        events.map((e) => ({
+          playerStatLineId: statLineId,
+          category: e.category,
+          eventType: e.eventType,
+          points: e.points.toString(),
+          description: e.description,
+        }))
+      );
     }
 
     await db

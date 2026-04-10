@@ -5,6 +5,7 @@ export * from "./slates";
 export * from "./lineups";
 export * from "./lineup_picks";
 export * from "./player_stat_lines";
+export * from "./score_events";
 export * from "./leagues";
 export * from "./league_members";
 export * from "./leaderboard_entries";
