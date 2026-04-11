@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
+    "@expo-google-fonts/sansita-swashed": "^0.4.2",
     "expo-apple-authentication": "^55.0.12",
     "expo-auth-session": "^55.0.12",
     "expo-crypto": "^55.0.13"

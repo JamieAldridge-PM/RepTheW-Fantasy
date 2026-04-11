@@ -9,6 +9,7 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import { SansitaSwashed_700Bold } from "@expo-google-fonts/sansita-swashed";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -75,6 +76,7 @@ export default function RootLayout() {
     Inter_700Bold,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
+    SansitaSwashed_700Bold,
   });
 
   useEffect(() => {

@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useUser } from "@/contexts/UserContext";
+import SplashAnimation from "@/components/SplashAnimation";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -29,6 +30,7 @@ export default function WelcomeScreen() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSplash, setShowSplash] = useState(true);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     iosClientId: GOOGLE_CLIENT_ID || "placeholder",
@@ -118,6 +120,9 @@ export default function WelcomeScreen() {
         { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 },
       ]}
     >
+      {showSplash && (
+        <SplashAnimation onComplete={() => setShowSplash(false)} />
+      )}
       <View style={styles.hero}>
         <Image
           source={require("../../assets/images/fc-icon.jpg")}
@@ -210,7 +215,7 @@ function AppleIcon() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#18163D",
+    backgroundColor: "#1A1730",
     paddingHorizontal: 24,
     justifyContent: "space-between",
   },
