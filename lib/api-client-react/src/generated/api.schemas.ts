@@ -82,6 +82,17 @@ export interface Player {
   isActive: boolean;
 }
 
+export interface SeasonAverages {
+  season: number;
+  gamesPlayed: number;
+  pts: number;
+  reb: number;
+  ast: number;
+  stl: number;
+  blk: number;
+  fgPct?: number | null;
+}
+
 export type GameStatusStatus =
   (typeof GameStatusStatus)[keyof typeof GameStatusStatus];
 
@@ -397,6 +408,104 @@ export interface LiveMatchup {
   hasOpponentLineup: boolean;
 }
 
+export interface FuturesOddsHistoryPoint {
+  prob: number;
+  recordedAt: string;
+}
+
+export interface FuturesLeader {
+  candidateId: number;
+  name: string;
+  team?: string | null;
+  position?: string | null;
+  probability: number;
+}
+
+export interface FuturesUserPick {
+  candidateId: number;
+  candidateName: string;
+  candidateTeam?: string | null;
+  probAtLock: number;
+  currentProb?: number | null;
+  lockedAt: string;
+  isCorrect?: boolean | null;
+  history: FuturesOddsHistoryPoint[];
+}
+
+export interface FuturesMarketCandidateSummary {
+  candidateId: number;
+  name: string;
+  team?: string | null;
+  position?: string | null;
+  probability: number;
+}
+
+export interface FuturesMarketSummary {
+  id: number;
+  season: number;
+  category: string;
+  title: string;
+  description?: string | null;
+  isResolved: boolean;
+  candidates: FuturesMarketCandidateSummary[];
+  leader?: FuturesLeader | null;
+  userPick?: FuturesUserPick | null;
+}
+
+export interface FuturesCandidate {
+  id: number;
+  name: string;
+  team?: string | null;
+  position?: string | null;
+  probability: number;
+  history: FuturesOddsHistoryPoint[];
+  isUserPick: boolean;
+}
+
+export type FuturesMarketDetailMarket = {
+  id: number;
+  category: string;
+  title: string;
+  description?: string | null;
+  isResolved: boolean;
+};
+
+export interface FuturesMarketDetail {
+  market: FuturesMarketDetailMarket;
+  candidates: FuturesCandidate[];
+  userPickCandidateId?: number | null;
+}
+
+export interface FuturesPickLockedRequest {
+  candidateId: number;
+}
+
+export interface FuturesPickLockedResponse {
+  id: number;
+  marketId: number;
+  candidateId: number;
+  candidateName: string;
+  probAtLock: number;
+  lockedAt: string;
+}
+
+export interface MyFuturesPick {
+  id: number;
+  marketId: number;
+  marketTitle: string;
+  marketCategory: string;
+  isResolved: boolean;
+  winnerCandidateId?: number | null;
+  candidateId: number;
+  candidateName: string;
+  candidateTeam?: string | null;
+  probAtLock: number;
+  currentProb: number;
+  lockedAt: string;
+  history: FuturesOddsHistoryPoint[];
+  isCorrect?: boolean | null;
+}
+
 export type GetPlayersParams = {
   gameId?: number;
   team?: string;
@@ -470,111 +579,3 @@ export type GetLiveMatchupParams = {
   userId: number;
   opponentId: number;
 };
-
-export interface FuturesOddsHistoryPoint {
-  prob: number;
-  recordedAt: string;
-}
-
-export interface FuturesLeader {
-  candidateId: number;
-  name: string;
-  team?: string | null;
-  position?: string | null;
-  probability: number;
-}
-
-export interface FuturesUserPick {
-  candidateId: number;
-  candidateName: string;
-  candidateTeam?: string | null;
-  probAtLock: number;
-  currentProb?: number | null;
-  lockedAt: string;
-  isCorrect?: boolean | null;
-  history: FuturesOddsHistoryPoint[];
-}
-
-export interface FuturesMarketCandidateSummary {
-  candidateId: number;
-  name: string;
-  team?: string | null;
-  position?: string | null;
-  probability: number;
-}
-
-export interface FuturesMarketSummary {
-  id: number;
-  season: number;
-  category: string;
-  title: string;
-  description?: string | null;
-  isResolved: boolean;
-  candidates: FuturesMarketCandidateSummary[];
-  leader?: FuturesLeader | null;
-  userPick?: FuturesUserPick | null;
-}
-
-export interface FuturesCandidate {
-  id: number;
-  name: string;
-  team?: string | null;
-  position?: string | null;
-  probability: number;
-  history: FuturesOddsHistoryPoint[];
-  isUserPick: boolean;
-}
-
-export interface FuturesMarketDetail {
-  market: {
-    id: number;
-    category: string;
-    title: string;
-    description?: string | null;
-    isResolved: boolean;
-  };
-  candidates: FuturesCandidate[];
-  userPickCandidateId?: number | null;
-}
-
-export interface FuturesPickLockedResponse {
-  id: number;
-  marketId: number;
-  candidateId: number;
-  candidateName: string;
-  probAtLock: number;
-  lockedAt: string;
-}
-
-export interface FuturesPickLockedRequest {
-  candidateId: number;
-}
-
-export interface MyFuturesPick {
-  id: number;
-  marketId: number;
-  marketTitle: string;
-  marketCategory: string;
-  isResolved: boolean;
-  winnerCandidateId?: number | null;
-  candidateId: number;
-  candidateName: string;
-  candidateTeam?: string | null;
-  probAtLock: number;
-  currentProb: number;
-  lockedAt: string;
-  history: FuturesOddsHistoryPoint[];
-  isCorrect?: boolean | null;
-}
-
-export interface FuturesSnapshotRequest {
-  candidate_id: number;
-  implied_probability: number;
-}
-
-export interface FuturesSnapshotResponse {
-  id: number;
-  candidateId: number;
-  impliedProbability: number;
-  recordedAt: string;
-}

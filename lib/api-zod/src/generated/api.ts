@@ -255,6 +255,27 @@ export const DeletePlayerParams = zod.object({
 });
 
 /**
+ * @summary Get career season-by-season averages for a player
+ */
+export const GetPlayerCareerStatsParams = zod.object({
+  playerId: zod.coerce.number(),
+});
+
+export const GetPlayerCareerStatsResponseItem = zod.object({
+  season: zod.number(),
+  gamesPlayed: zod.number(),
+  pts: zod.number(),
+  reb: zod.number(),
+  ast: zod.number(),
+  stl: zod.number(),
+  blk: zod.number(),
+  fgPct: zod.number().nullish(),
+});
+export const GetPlayerCareerStatsResponse = zod.array(
+  GetPlayerCareerStatsResponseItem,
+);
+
+/**
  * @summary Get all games
  */
 export const GetGamesQueryParams = zod.object({
@@ -799,6 +820,145 @@ export const GetLiveMatchupResponse = zod.object({
   locked: zod.boolean(),
   hasOpponentLineup: zod.boolean(),
 });
+
+/**
+ * @summary Get all active futures markets with candidates and user pick
+ */
+export const GetFuturesMarketsHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetFuturesMarketsResponseItem = zod.object({
+  id: zod.number(),
+  season: zod.number(),
+  category: zod.string(),
+  title: zod.string(),
+  description: zod.string().nullish(),
+  isResolved: zod.boolean(),
+  candidates: zod.array(
+    zod.object({
+      candidateId: zod.number(),
+      name: zod.string(),
+      team: zod.string().nullish(),
+      position: zod.string().nullish(),
+      probability: zod.number(),
+    }),
+  ),
+  leader: zod
+    .object({
+      candidateId: zod.number(),
+      name: zod.string(),
+      team: zod.string().nullish(),
+      position: zod.string().nullish(),
+      probability: zod.number(),
+    })
+    .nullish(),
+  userPick: zod
+    .object({
+      candidateId: zod.number(),
+      candidateName: zod.string(),
+      candidateTeam: zod.string().nullish(),
+      probAtLock: zod.number(),
+      currentProb: zod.number().nullish(),
+      lockedAt: zod.string(),
+      isCorrect: zod.boolean().nullish(),
+      history: zod.array(
+        zod.object({
+          prob: zod.number(),
+          recordedAt: zod.string(),
+        }),
+      ),
+    })
+    .nullish(),
+});
+export const GetFuturesMarketsResponse = zod.array(
+  GetFuturesMarketsResponseItem,
+);
+
+/**
+ * @summary Get candidates for a specific futures market
+ */
+export const GetFuturesMarketCandidatesParams = zod.object({
+  marketId: zod.coerce.number(),
+});
+
+export const GetFuturesMarketCandidatesHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetFuturesMarketCandidatesResponse = zod.object({
+  market: zod.object({
+    id: zod.number(),
+    category: zod.string(),
+    title: zod.string(),
+    description: zod.string().nullish(),
+    isResolved: zod.boolean(),
+  }),
+  candidates: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      team: zod.string().nullish(),
+      position: zod.string().nullish(),
+      probability: zod.number(),
+      history: zod.array(
+        zod.object({
+          prob: zod.number(),
+          recordedAt: zod.string(),
+        }),
+      ),
+      isUserPick: zod.boolean(),
+    }),
+  ),
+  userPickCandidateId: zod.number().nullish(),
+});
+
+/**
+ * @summary Lock in a futures market pick
+ */
+export const LockFuturesPickParams = zod.object({
+  marketId: zod.coerce.number(),
+});
+
+export const LockFuturesPickHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const LockFuturesPickBody = zod.object({
+  candidateId: zod.number(),
+});
+
+/**
+ * @summary Get the current user's futures picks
+ */
+export const GetMyFuturesPicksHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetMyFuturesPicksResponseItem = zod.object({
+  id: zod.number(),
+  marketId: zod.number(),
+  marketTitle: zod.string(),
+  marketCategory: zod.string(),
+  isResolved: zod.boolean(),
+  winnerCandidateId: zod.number().nullish(),
+  candidateId: zod.number(),
+  candidateName: zod.string(),
+  candidateTeam: zod.string().nullish(),
+  probAtLock: zod.number(),
+  currentProb: zod.number(),
+  lockedAt: zod.string(),
+  history: zod.array(
+    zod.object({
+      prob: zod.number(),
+      recordedAt: zod.string(),
+    }),
+  ),
+  isCorrect: zod.boolean().nullish(),
+});
+export const GetMyFuturesPicksResponse = zod.array(
+  GetMyFuturesPicksResponseItem,
+);
 
 /**
  * Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.

@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { playersTable, gamesTable } from "@workspace/db";
 import { eq, or } from "drizzle-orm";
+import { searchWnbaPlayerByName, fetchWnbaCareerAverages } from "../lib/balldontlie";
 
 const router: IRouter = Router();
 
@@ -148,6 +149,49 @@ router.put("/players/:playerId", async (req, res): Promise<void> => {
     res.json(updated[0]);
   } catch (err) {
     req.log.error({ err }, "Failed to update player");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+const CAREER_SEASONS = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+
+router.get("/players/:playerId/career-stats", async (req, res): Promise<void> => {
+  try {
+    const playerId = parseInt(req.params.playerId);
+    if (isNaN(playerId)) {
+      res.status(400).json({ error: "Invalid player ID" });
+      return;
+    }
+
+    const players = await db
+      .select()
+      .from(playersTable)
+      .where(eq(playersTable.id, playerId));
+
+    if (players.length === 0) {
+      res.status(404).json({ error: "Player not found" });
+      return;
+    }
+
+    const player = players[0]!;
+
+    let bdlPlayerId: number | null = null;
+    try {
+      bdlPlayerId = await searchWnbaPlayerByName(player.name);
+    } catch {
+      res.json([]);
+      return;
+    }
+
+    if (!bdlPlayerId) {
+      res.json([]);
+      return;
+    }
+
+    const careerStats = await fetchWnbaCareerAverages(bdlPlayerId, CAREER_SEASONS);
+    res.json(careerStats);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get player career stats");
     res.status(500).json({ error: "Internal server error" });
   }
 });

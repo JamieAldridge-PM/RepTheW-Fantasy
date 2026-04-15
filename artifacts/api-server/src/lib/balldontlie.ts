@@ -158,3 +158,87 @@ export function mapBDLStatsToInternal(stats: BDLPlayerStats): MappedStatLine {
     fta: stats.fta ?? 0,
   };
 }
+
+export interface BDLSeasonAveragesResponse {
+  data: Array<{
+    player_id: number;
+    season: number;
+    games_played: number | null;
+    pts: number | null;
+    reb: number | null;
+    ast: number | null;
+    stl: number | null;
+    blk: number | null;
+    fg_pct: number | null;
+    fg3_pct: number | null;
+    ft_pct: number | null;
+    turnover: number | null;
+  }>;
+}
+
+export interface BDLPlayersResponse {
+  data: Array<{
+    id: number;
+    first_name: string;
+    last_name: string;
+    position: string;
+  }>;
+  meta?: { next_cursor?: number };
+}
+
+export interface SeasonAverages {
+  season: number;
+  gamesPlayed: number;
+  pts: number;
+  reb: number;
+  ast: number;
+  stl: number;
+  blk: number;
+  fgPct: number | null;
+}
+
+export async function searchWnbaPlayerByName(name: string): Promise<number | null> {
+  const endpoint = `/wnba/v1/players?search=${encodeURIComponent(name)}`;
+  const url = `${WNBA_BASE_URL}/players?search=${encodeURIComponent(name)}&per_page=25`;
+  const response = await fetch(url, { headers: makeHeaders() });
+  await checkResponse(response, endpoint);
+  const json = (await response.json()) as BDLPlayersResponse;
+  if (!json.data || json.data.length === 0) return null;
+  const nameLower = name.toLowerCase();
+  const exact = json.data.find(
+    (p) => `${p.first_name} ${p.last_name}`.toLowerCase() === nameLower
+  );
+  if (exact) return exact.id;
+  return json.data[0]!.id;
+}
+
+export async function fetchWnbaCareerAverages(
+  bdlPlayerId: number,
+  seasons: number[]
+): Promise<SeasonAverages[]> {
+  const results: SeasonAverages[] = [];
+  for (const season of seasons) {
+    const endpoint = `/wnba/v1/season_averages?season=${season}&player_ids[]=${bdlPlayerId}`;
+    const url = `${WNBA_BASE_URL}/season_averages?season=${season}&player_ids[]=${bdlPlayerId}`;
+    try {
+      const response = await fetch(url, { headers: makeHeaders() });
+      if (!response.ok) continue;
+      const json = (await response.json()) as BDLSeasonAveragesResponse;
+      if (!json.data || json.data.length === 0) continue;
+      const row = json.data[0]!;
+      results.push({
+        season,
+        gamesPlayed: row.games_played ?? 0,
+        pts: row.pts ?? 0,
+        reb: row.reb ?? 0,
+        ast: row.ast ?? 0,
+        stl: row.stl ?? 0,
+        blk: row.blk ?? 0,
+        fgPct: row.fg_pct ?? null,
+      });
+    } catch {
+      continue;
+    }
+  }
+  return results.sort((a, b) => b.season - a.season);
+}

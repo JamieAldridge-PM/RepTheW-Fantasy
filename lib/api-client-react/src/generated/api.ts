@@ -27,6 +27,10 @@ import type {
   ErrorResponse,
   FinalizeGameRequest,
   FinalizeGameResponse,
+  FuturesMarketDetail,
+  FuturesMarketSummary,
+  FuturesPickLockedRequest,
+  FuturesPickLockedResponse,
   Game,
   GameStatus,
   GetGamesParams,
@@ -51,8 +55,10 @@ import type {
   LineupWithPicks,
   LiveMatchup,
   LiveOpponent,
+  MyFuturesPick,
   Player,
   ProfileStats,
+  SeasonAverages,
   SendOtpRequest,
   SendOtpResponse,
   SetFavoriteTeamRequest,
@@ -1252,6 +1258,95 @@ export const useDeletePlayer = <
 > => {
   return useMutation(getDeletePlayerMutationOptions(options));
 };
+
+/**
+ * @summary Get career season-by-season averages for a player
+ */
+export const getGetPlayerCareerStatsUrl = (playerId: number) => {
+  return `/api/players/${playerId}/career-stats`;
+};
+
+export const getPlayerCareerStats = async (
+  playerId: number,
+  options?: RequestInit,
+): Promise<SeasonAverages[]> => {
+  return customFetch<SeasonAverages[]>(getGetPlayerCareerStatsUrl(playerId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPlayerCareerStatsQueryKey = (playerId: number) => {
+  return [`/api/players/${playerId}/career-stats`] as const;
+};
+
+export const getGetPlayerCareerStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlayerCareerStats>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  playerId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayerCareerStats>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPlayerCareerStatsQueryKey(playerId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPlayerCareerStats>>
+  > = ({ signal }) =>
+    getPlayerCareerStats(playerId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!playerId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPlayerCareerStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPlayerCareerStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlayerCareerStats>>
+>;
+export type GetPlayerCareerStatsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get career season-by-season averages for a player
+ */
+
+export function useGetPlayerCareerStats<
+  TData = Awaited<ReturnType<typeof getPlayerCareerStats>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  playerId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPlayerCareerStats>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPlayerCareerStatsQueryOptions(playerId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get all games
@@ -3496,6 +3591,341 @@ export function useGetLiveMatchup<
 }
 
 /**
+ * @summary Get all active futures markets with candidates and user pick
+ */
+export const getGetFuturesMarketsUrl = () => {
+  return `/api/futures/markets`;
+};
+
+export const getFuturesMarkets = async (
+  options?: RequestInit,
+): Promise<FuturesMarketSummary[]> => {
+  return customFetch<FuturesMarketSummary[]>(getGetFuturesMarketsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFuturesMarketsQueryKey = () => {
+  return [`/api/futures/markets`] as const;
+};
+
+export const getGetFuturesMarketsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFuturesMarkets>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFuturesMarkets>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFuturesMarketsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFuturesMarkets>>
+  > = ({ signal }) => getFuturesMarkets({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFuturesMarkets>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFuturesMarketsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFuturesMarkets>>
+>;
+export type GetFuturesMarketsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all active futures markets with candidates and user pick
+ */
+
+export function useGetFuturesMarkets<
+  TData = Awaited<ReturnType<typeof getFuturesMarkets>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFuturesMarkets>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFuturesMarketsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get candidates for a specific futures market
+ */
+export const getGetFuturesMarketCandidatesUrl = (marketId: number) => {
+  return `/api/futures/markets/${marketId}/candidates`;
+};
+
+export const getFuturesMarketCandidates = async (
+  marketId: number,
+  options?: RequestInit,
+): Promise<FuturesMarketDetail> => {
+  return customFetch<FuturesMarketDetail>(
+    getGetFuturesMarketCandidatesUrl(marketId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetFuturesMarketCandidatesQueryKey = (marketId: number) => {
+  return [`/api/futures/markets/${marketId}/candidates`] as const;
+};
+
+export const getGetFuturesMarketCandidatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFuturesMarketCandidates>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  marketId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFuturesMarketCandidates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetFuturesMarketCandidatesQueryKey(marketId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFuturesMarketCandidates>>
+  > = ({ signal }) =>
+    getFuturesMarketCandidates(marketId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!marketId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFuturesMarketCandidates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFuturesMarketCandidatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFuturesMarketCandidates>>
+>;
+export type GetFuturesMarketCandidatesQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get candidates for a specific futures market
+ */
+
+export function useGetFuturesMarketCandidates<
+  TData = Awaited<ReturnType<typeof getFuturesMarketCandidates>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  marketId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFuturesMarketCandidates>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFuturesMarketCandidatesQueryOptions(
+    marketId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Lock in a futures market pick
+ */
+export const getLockFuturesPickUrl = (marketId: number) => {
+  return `/api/futures/markets/${marketId}/pick`;
+};
+
+export const lockFuturesPick = async (
+  marketId: number,
+  futuresPickLockedRequest: FuturesPickLockedRequest,
+  options?: RequestInit,
+): Promise<FuturesPickLockedResponse> => {
+  return customFetch<FuturesPickLockedResponse>(
+    getLockFuturesPickUrl(marketId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(futuresPickLockedRequest),
+    },
+  );
+};
+
+export const getLockFuturesPickMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof lockFuturesPick>>,
+    TError,
+    { marketId: number; data: BodyType<FuturesPickLockedRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof lockFuturesPick>>,
+  TError,
+  { marketId: number; data: BodyType<FuturesPickLockedRequest> },
+  TContext
+> => {
+  const mutationKey = ["lockFuturesPick"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof lockFuturesPick>>,
+    { marketId: number; data: BodyType<FuturesPickLockedRequest> }
+  > = (props) => {
+    const { marketId, data } = props ?? {};
+
+    return lockFuturesPick(marketId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LockFuturesPickMutationResult = NonNullable<
+  Awaited<ReturnType<typeof lockFuturesPick>>
+>;
+export type LockFuturesPickMutationBody = BodyType<FuturesPickLockedRequest>;
+export type LockFuturesPickMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Lock in a futures market pick
+ */
+export const useLockFuturesPick = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof lockFuturesPick>>,
+    TError,
+    { marketId: number; data: BodyType<FuturesPickLockedRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof lockFuturesPick>>,
+  TError,
+  { marketId: number; data: BodyType<FuturesPickLockedRequest> },
+  TContext
+> => {
+  return useMutation(getLockFuturesPickMutationOptions(options));
+};
+
+/**
+ * @summary Get the current user's futures picks
+ */
+export const getGetMyFuturesPicksUrl = () => {
+  return `/api/futures/my-picks`;
+};
+
+export const getMyFuturesPicks = async (
+  options?: RequestInit,
+): Promise<MyFuturesPick[]> => {
+  return customFetch<MyFuturesPick[]>(getGetMyFuturesPicksUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyFuturesPicksQueryKey = () => {
+  return [`/api/futures/my-picks`] as const;
+};
+
+export const getGetMyFuturesPicksQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyFuturesPicks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyFuturesPicks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyFuturesPicksQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMyFuturesPicks>>
+  > = ({ signal }) => getMyFuturesPicks({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyFuturesPicks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyFuturesPicksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyFuturesPicks>>
+>;
+export type GetMyFuturesPicksQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the current user's futures picks
+ */
+
+export function useGetMyFuturesPicks<
+  TData = Awaited<ReturnType<typeof getMyFuturesPicks>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyFuturesPicks>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyFuturesPicksQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * Sets game to live, upserts stat_lines, recomputes fantasy scores. Requires X-Admin-Secret header.
  * @summary Push interim stat lines during a live game
  */
@@ -3667,155 +4097,4 @@ export const useFinalizeGame = <
   TContext
 > => {
   return useMutation(getFinalizeGameMutationOptions(options));
-};
-
-// ============================================================
-// Futures endpoints
-// ============================================================
-import type {
-  FuturesMarketSummary,
-  FuturesMarketDetail,
-  FuturesPickLockedRequest,
-  FuturesPickLockedResponse,
-  MyFuturesPick,
-  FuturesSnapshotRequest,
-  FuturesSnapshotResponse,
-} from "./api.schemas";
-
-// GET /futures/markets
-export const getFuturesMarketsUrl = () => `/api/futures/markets`;
-
-export const getFuturesMarkets = async (options?: RequestInit): Promise<FuturesMarketSummary[]> => {
-  return customFetch<FuturesMarketSummary[]>(getFuturesMarketsUrl(), { ...options, method: "GET" });
-};
-
-export const getFuturesMarketsQueryKey = () => [`/api/futures/markets`] as const;
-
-export const getFuturesMarketsQueryOptions = <TData = Awaited<ReturnType<typeof getFuturesMarkets>>, TError = ErrorType<unknown>>(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarkets>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-  const queryKey = queryOptions?.queryKey ?? getFuturesMarketsQueryKey();
-  return { queryKey, queryFn: () => getFuturesMarkets(requestOptions), ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarkets>>, TError, TData>;
-};
-
-export const useGetFuturesMarkets = <TData = Awaited<ReturnType<typeof getFuturesMarkets>>, TError = ErrorType<unknown>>(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarkets>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> => {
-  const queryOptions = getFuturesMarketsQueryOptions(options);
-  return useQuery(queryOptions) as UseQueryResult<TData, TError>;
-};
-
-// GET /futures/markets/:id/candidates
-export const getFuturesMarketCandidatesUrl = (marketId: number) => `/api/futures/markets/${marketId}/candidates`;
-
-export const getFuturesMarketCandidates = async (marketId: number, options?: RequestInit): Promise<FuturesMarketDetail> => {
-  return customFetch<FuturesMarketDetail>(getFuturesMarketCandidatesUrl(marketId), { ...options, method: "GET" });
-};
-
-export const getFuturesMarketCandidatesQueryKey = (marketId: number) => [`/api/futures/markets/${marketId}/candidates`] as const;
-
-export const getFuturesMarketCandidatesQueryOptions = <TData = Awaited<ReturnType<typeof getFuturesMarketCandidates>>, TError = ErrorType<unknown>>(marketId: number, options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarketCandidates>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-  const queryKey = queryOptions?.queryKey ?? getFuturesMarketCandidatesQueryKey(marketId);
-  return { queryKey, queryFn: () => getFuturesMarketCandidates(marketId, requestOptions), enabled: !!marketId, ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarketCandidates>>, TError, TData>;
-};
-
-export const useGetFuturesMarketCandidates = <TData = Awaited<ReturnType<typeof getFuturesMarketCandidates>>, TError = ErrorType<unknown>>(marketId: number, options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getFuturesMarketCandidates>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> => {
-  const queryOptions = getFuturesMarketCandidatesQueryOptions(marketId, options);
-  return useQuery(queryOptions) as UseQueryResult<TData, TError>;
-};
-
-// POST /futures/markets/:id/pick
-export const lockFuturesPickUrl = (marketId: number) => `/api/futures/markets/${marketId}/pick`;
-
-export const lockFuturesPick = async (marketId: number, data: FuturesPickLockedRequest, options?: RequestInit): Promise<FuturesPickLockedResponse> => {
-  return customFetch<FuturesPickLockedResponse>(lockFuturesPickUrl(marketId), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
-    body: JSON.stringify(data),
-  });
-};
-
-export const getLockFuturesPickMutationOptions = <TError = ErrorType<unknown>, TContext = unknown>(options?: {
-  mutation?: UseMutationOptions<Awaited<ReturnType<typeof lockFuturesPick>>, TError, { marketId: number; data: BodyType<FuturesPickLockedRequest> }, TContext>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<Awaited<ReturnType<typeof lockFuturesPick>>, TError, { marketId: number; data: BodyType<FuturesPickLockedRequest> }, TContext> => {
-  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof lockFuturesPick>>, { marketId: number; data: BodyType<FuturesPickLockedRequest> }> = ({ marketId, data }) => {
-    return lockFuturesPick(marketId, data, requestOptions);
-  };
-  return { mutationFn, ...mutationOptions };
-};
-
-export const useLockFuturesPick = <TError = ErrorType<unknown>, TContext = unknown>(options?: {
-  mutation?: UseMutationOptions<Awaited<ReturnType<typeof lockFuturesPick>>, TError, { marketId: number; data: BodyType<FuturesPickLockedRequest> }, TContext>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<Awaited<ReturnType<typeof lockFuturesPick>>, TError, { marketId: number; data: BodyType<FuturesPickLockedRequest> }, TContext> => {
-  return useMutation(getLockFuturesPickMutationOptions(options));
-};
-
-// GET /futures/my-picks
-export const getMyFuturesPicksUrl = () => `/api/futures/my-picks`;
-
-export const getMyFuturesPicks = async (options?: RequestInit): Promise<MyFuturesPick[]> => {
-  return customFetch<MyFuturesPick[]>(getMyFuturesPicksUrl(), { ...options, method: "GET" });
-};
-
-export const getMyFuturesPicksQueryKey = () => [`/api/futures/my-picks`] as const;
-
-export const getMyFuturesPicksQueryOptions = <TData = Awaited<ReturnType<typeof getMyFuturesPicks>>, TError = ErrorType<unknown>>(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getMyFuturesPicks>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-  const queryKey = queryOptions?.queryKey ?? getMyFuturesPicksQueryKey();
-  return { queryKey, queryFn: () => getMyFuturesPicks(requestOptions), ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof getMyFuturesPicks>>, TError, TData>;
-};
-
-export const useGetMyFuturesPicks = <TData = Awaited<ReturnType<typeof getMyFuturesPicks>>, TError = ErrorType<unknown>>(options?: {
-  query?: UseQueryOptions<Awaited<ReturnType<typeof getMyFuturesPicks>>, TError, TData>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> => {
-  const queryOptions = getMyFuturesPicksQueryOptions(options);
-  return useQuery(queryOptions) as UseQueryResult<TData, TError>;
-};
-
-// POST /admin/futures/snapshot
-export const postFuturesSnapshotUrl = () => `/api/admin/futures/snapshot`;
-
-export const postFuturesSnapshot = async (data: FuturesSnapshotRequest, options?: RequestInit): Promise<FuturesSnapshotResponse> => {
-  return customFetch<FuturesSnapshotResponse>(postFuturesSnapshotUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
-    body: JSON.stringify(data),
-  });
-};
-
-export const getPostFuturesSnapshotMutationOptions = <TError = ErrorType<unknown>, TContext = unknown>(options?: {
-  mutation?: UseMutationOptions<Awaited<ReturnType<typeof postFuturesSnapshot>>, TError, { data: BodyType<FuturesSnapshotRequest> }, TContext>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<Awaited<ReturnType<typeof postFuturesSnapshot>>, TError, { data: BodyType<FuturesSnapshotRequest> }, TContext> => {
-  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof postFuturesSnapshot>>, { data: BodyType<FuturesSnapshotRequest> }> = ({ data }) => {
-    return postFuturesSnapshot(data, requestOptions);
-  };
-  return { mutationFn, ...mutationOptions };
-};
-
-export const usePostFuturesSnapshot = <TError = ErrorType<unknown>, TContext = unknown>(options?: {
-  mutation?: UseMutationOptions<Awaited<ReturnType<typeof postFuturesSnapshot>>, TError, { data: BodyType<FuturesSnapshotRequest> }, TContext>;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<Awaited<ReturnType<typeof postFuturesSnapshot>>, TError, { data: BodyType<FuturesSnapshotRequest> }, TContext> => {
-  return useMutation(getPostFuturesSnapshotMutationOptions(options));
 };

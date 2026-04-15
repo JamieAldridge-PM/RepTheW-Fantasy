@@ -26,6 +26,8 @@ tags:
     description: League operations
   - name: leaderboard
     description: Leaderboard operations
+  - name: futures
+    description: Futures market operations
   - name: admin
     description: Admin-only operations (requires X-Admin-Secret header)
 
@@ -393,6 +395,33 @@ paths:
           description: Player deleted
         "404":
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /players/{playerId}/career-stats:
+    get:
+      operationId: getPlayerCareerStats
+      tags: [players]
+      summary: Get career season-by-season averages for a player
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Career season averages (newest first)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SeasonAverages"
+        "404":
+          description: Player not found
           content:
             application/json:
               schema:
@@ -989,6 +1018,124 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /futures/markets:
+    get:
+      operationId: getFuturesMarkets
+      tags: [futures]
+      summary: Get all active futures markets with candidates and user pick
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: List of futures markets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FuturesMarketSummary"
+
+  /futures/markets/{marketId}/candidates:
+    get:
+      operationId: getFuturesMarketCandidates
+      tags: [futures]
+      summary: Get candidates for a specific futures market
+      parameters:
+        - name: marketId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: Market candidates with odds history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FuturesMarketDetail"
+        "404":
+          description: Market not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /futures/markets/{marketId}/pick:
+    post:
+      operationId: lockFuturesPick
+      tags: [futures]
+      summary: Lock in a futures market pick
+      parameters:
+        - name: marketId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FuturesPickLockedRequest"
+      responses:
+        "201":
+          description: Pick locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FuturesPickLockedResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Already picked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /futures/my-picks:
+    get:
+      operationId: getMyFuturesPicks
+      tags: [futures]
+      summary: Get the current user's futures picks
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: User's futures picks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MyFuturesPick"
+
   /admin/update-stats:
     post:
       operationId: updateStats
@@ -1199,6 +1346,35 @@ components:
         - team
         - position
         - isActive
+
+    SeasonAverages:
+      type: object
+      properties:
+        season:
+          type: integer
+        gamesPlayed:
+          type: integer
+        pts:
+          type: number
+        reb:
+          type: number
+        ast:
+          type: number
+        stl:
+          type: number
+        blk:
+          type: number
+        fgPct:
+          type: number
+          nullable: true
+      required:
+        - season
+        - gamesPlayed
+        - pts
+        - reb
+        - ast
+        - stl
+        - blk
 
     GameStatus:
       type: object
@@ -1875,3 +2051,260 @@ components:
         - opponentPicks
         - locked
         - hasOpponentLineup
+
+    FuturesOddsHistoryPoint:
+      type: object
+      properties:
+        prob:
+          type: number
+        recordedAt:
+          type: string
+      required:
+        - prob
+        - recordedAt
+
+    FuturesLeader:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+        name:
+          type: string
+        team:
+          type: string
+          nullable: true
+        position:
+          type: string
+          nullable: true
+        probability:
+          type: number
+      required:
+        - candidateId
+        - name
+        - probability
+
+    FuturesUserPick:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+        candidateName:
+          type: string
+        candidateTeam:
+          type: string
+          nullable: true
+        probAtLock:
+          type: number
+        currentProb:
+          type: number
+          nullable: true
+        lockedAt:
+          type: string
+        isCorrect:
+          type: boolean
+          nullable: true
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuturesOddsHistoryPoint"
+      required:
+        - candidateId
+        - candidateName
+        - probAtLock
+        - lockedAt
+        - history
+
+    FuturesMarketCandidateSummary:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+        name:
+          type: string
+        team:
+          type: string
+          nullable: true
+        position:
+          type: string
+          nullable: true
+        probability:
+          type: number
+      required:
+        - candidateId
+        - name
+        - probability
+
+    FuturesMarketSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        season:
+          type: integer
+        category:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isResolved:
+          type: boolean
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuturesMarketCandidateSummary"
+        leader:
+          $ref: "#/components/schemas/FuturesLeader"
+          nullable: true
+        userPick:
+          $ref: "#/components/schemas/FuturesUserPick"
+          nullable: true
+      required:
+        - id
+        - season
+        - category
+        - title
+        - isResolved
+        - candidates
+
+    FuturesCandidate:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        team:
+          type: string
+          nullable: true
+        position:
+          type: string
+          nullable: true
+        probability:
+          type: number
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuturesOddsHistoryPoint"
+        isUserPick:
+          type: boolean
+      required:
+        - id
+        - name
+        - probability
+        - history
+        - isUserPick
+
+    FuturesMarketDetail:
+      type: object
+      properties:
+        market:
+          type: object
+          properties:
+            id:
+              type: integer
+            category:
+              type: string
+            title:
+              type: string
+            description:
+              type: string
+              nullable: true
+            isResolved:
+              type: boolean
+          required:
+            - id
+            - category
+            - title
+            - isResolved
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuturesCandidate"
+        userPickCandidateId:
+          type: integer
+          nullable: true
+      required:
+        - market
+        - candidates
+
+    FuturesPickLockedRequest:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+      required:
+        - candidateId
+
+    FuturesPickLockedResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        marketId:
+          type: integer
+        candidateId:
+          type: integer
+        candidateName:
+          type: string
+        probAtLock:
+          type: number
+        lockedAt:
+          type: string
+      required:
+        - id
+        - marketId
+        - candidateId
+        - candidateName
+        - probAtLock
+        - lockedAt
+
+    MyFuturesPick:
+      type: object
+      properties:
+        id:
+          type: integer
+        marketId:
+          type: integer
+        marketTitle:
+          type: string
+        marketCategory:
+          type: string
+        isResolved:
+          type: boolean
+        winnerCandidateId:
+          type: integer
+          nullable: true
+        candidateId:
+          type: integer
+        candidateName:
+          type: string
+        candidateTeam:
+          type: string
+          nullable: true
+        probAtLock:
+          type: number
+        currentProb:
+          type: number
+        lockedAt:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuturesOddsHistoryPoint"
+        isCorrect:
+          type: boolean
+          nullable: true
+      required:
+        - id
+        - marketId
+        - marketTitle
+        - marketCategory
+        - isResolved
+        - candidateId
+        - candidateName
+        - probAtLock
+        - currentProb
+        - lockedAt
+        - history

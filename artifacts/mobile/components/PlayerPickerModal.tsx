@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
+import PlayerProfileCard from "@/components/PlayerProfileCard";
 
 interface PlayerPickerModalProps {
   visible: boolean;
@@ -62,6 +63,7 @@ export default function PlayerPickerModal({
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
+  const [profilePlayer, setProfilePlayer] = useState<Player | null>(null);
 
   const positionFilter = position === "FLEX" ? undefined : position;
   const teamsParam = todayTeams && todayTeams.length > 0 ? todayTeams.join(",") : undefined;
@@ -115,72 +117,97 @@ export default function PlayerPickerModal({
             {item.position} · {item.team}
           </Text>
         </View>
-        {alreadyPicked ? (
-          <Text style={[styles.alreadyPicked, { color: colors.textSecondary }]}>Picked</Text>
-        ) : (
-          <Feather name="plus-circle" size={22} color={Colors.primary} />
-        )}
+        <View style={styles.rowActions}>
+          <TouchableOpacity
+            onPress={(e) => {
+              e.stopPropagation();
+              setProfilePlayer(item);
+            }}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            style={styles.infoButton}
+          >
+            <Feather name="info" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+          {alreadyPicked ? (
+            <Text style={[styles.alreadyPicked, { color: colors.textSecondary }]}>Picked</Text>
+          ) : (
+            <Feather name="plus-circle" size={22} color={Colors.primary} />
+          )}
+        </View>
       </TouchableOpacity>
     );
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={handleClose}
-    >
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
-          <View style={styles.headerContent}>
-            <Text style={[styles.title, { color: colors.text }]}>
-              Pick a {POSITION_LABELS[position]}
-            </Text>
-            <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Feather name="x" size={24} color={colors.textSecondary} />
-            </TouchableOpacity>
+    <>
+      <Modal
+        visible={visible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={handleClose}
+      >
+        <View style={[styles.container, { backgroundColor: colors.background }]}>
+          <View style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
+            <View style={styles.headerContent}>
+              <Text style={[styles.title, { color: colors.text }]}>
+                Pick a {POSITION_LABELS[position]}
+              </Text>
+              <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Feather name="x" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.searchWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Feather name="search" size={16} color={colors.textSecondary} />
+              <TextInput
+                style={[styles.searchInput, { color: colors.text }]}
+                placeholder="Search players or teams…"
+                placeholderTextColor={colors.textSecondary}
+                value={search}
+                onChangeText={setSearch}
+                autoCorrect={false}
+                autoCapitalize="none"
+                clearButtonMode="while-editing"
+              />
+            </View>
           </View>
-          <View style={[styles.searchWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Feather name="search" size={16} color={colors.textSecondary} />
-            <TextInput
-              style={[styles.searchInput, { color: colors.text }]}
-              placeholder="Search players or teams…"
-              placeholderTextColor={colors.textSecondary}
-              value={search}
-              onChangeText={setSearch}
-              autoCorrect={false}
-              autoCapitalize="none"
-              clearButtonMode="while-editing"
-            />
-          </View>
-        </View>
 
-        {isLoading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-          </View>
-        ) : (
-          <FlatList
-            data={filtered}
-            keyExtractor={(item) => String(item.id)}
-            renderItem={renderPlayer}
-            contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-            ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.border }]} />}
-            ListEmptyComponent={
-              <View style={styles.emptyWrap}>
-                <Feather name={search ? "search" : "calendar"} size={32} color={colors.textSecondary} />
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  {search
-                    ? `No players found for "${search}"`
-                    : "No eligible players for today's games"}
-                </Text>
-              </View>
-            }
-          />
-        )}
-      </View>
-    </Modal>
+          {isLoading ? (
+            <View style={styles.loadingWrap}>
+              <ActivityIndicator size="large" color={Colors.primary} />
+            </View>
+          ) : (
+            <FlatList
+              data={filtered}
+              keyExtractor={(item) => String(item.id)}
+              renderItem={renderPlayer}
+              contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+              ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.border }]} />}
+              ListEmptyComponent={
+                <View style={styles.emptyWrap}>
+                  <Feather name={search ? "search" : "calendar"} size={32} color={colors.textSecondary} />
+                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                    {search
+                      ? `No players found for "${search}"`
+                      : "No eligible players for today's games"}
+                  </Text>
+                </View>
+              }
+            />
+          )}
+        </View>
+      </Modal>
+
+      {profilePlayer && (
+        <PlayerProfileCard
+          visible={!!profilePlayer}
+          playerId={profilePlayer.id}
+          playerName={profilePlayer.name}
+          playerTeam={profilePlayer.team}
+          playerPosition={profilePlayer.position}
+          onClose={() => setProfilePlayer(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -248,6 +275,14 @@ const styles = StyleSheet.create({
   alreadyPicked: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
+  },
+  rowActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  infoButton: {
+    padding: 2,
   },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 78 },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
