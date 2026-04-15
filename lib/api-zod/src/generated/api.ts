@@ -183,6 +183,12 @@ export const GetUserResponse = zod.object({
 export const GetPlayersQueryParams = zod.object({
   gameId: zod.coerce.number().optional(),
   team: zod.coerce.string().optional(),
+  teams: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      'Comma-separated list of team abbreviations to filter by (e.g. \"NY,LV\")',
+    ),
   position: zod.coerce.string().optional(),
 });
 

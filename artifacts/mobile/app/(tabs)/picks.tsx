@@ -96,6 +96,10 @@ export default function PicksScreen() {
 
   const tipOffTimes = slate?.games.map((g) => g.tipOffAt) ?? [];
 
+  const todayTeams = slate
+    ? [...new Set(slate.games.flatMap((g) => [g.homeTeam, g.awayTeam]))]
+    : [];
+
   const { isLocked, label: countdownLabel } = useLockCountdown(tipOffTimes);
 
   const { mutate: submit, isPending: submitting } = useMutation({
@@ -375,6 +379,7 @@ export default function PicksScreen() {
           visible
           position={slots[openSlotIdx]!.position}
           selectedPlayerIds={selectedPlayerIds}
+          todayTeams={todayTeams}
           onSelect={handleSelectPlayer}
           onClose={() => setOpenSlotIdx(null)}
         />

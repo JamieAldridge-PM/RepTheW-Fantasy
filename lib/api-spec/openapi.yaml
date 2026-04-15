@@ -283,6 +283,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: teams
+          in: query
+          description: Comma-separated list of team abbreviations to filter by (e.g. "NY,LV")
+          schema:
+            type: string
         - name: position
           in: query
           schema:

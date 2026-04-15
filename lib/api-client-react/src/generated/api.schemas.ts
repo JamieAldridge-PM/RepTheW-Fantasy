@@ -400,6 +400,10 @@ export interface LiveMatchup {
 export type GetPlayersParams = {
   gameId?: number;
   team?: string;
+  /**
+   * Comma-separated list of team abbreviations to filter by (e.g. "NY,LV")
+   */
+  teams?: string;
   position?: string;
 };
 

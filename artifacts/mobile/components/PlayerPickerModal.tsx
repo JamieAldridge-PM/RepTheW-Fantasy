@@ -22,6 +22,7 @@ interface PlayerPickerModalProps {
   visible: boolean;
   position: "G" | "F" | "FLEX";
   selectedPlayerIds: number[];
+  todayTeams?: string[];
   onSelect: (player: Player) => void;
   onClose: () => void;
 }
@@ -52,6 +53,7 @@ export default function PlayerPickerModal({
   visible,
   position,
   selectedPlayerIds,
+  todayTeams,
   onSelect,
   onClose,
 }: PlayerPickerModalProps) {
@@ -62,10 +64,11 @@ export default function PlayerPickerModal({
   const [search, setSearch] = useState("");
 
   const positionFilter = position === "FLEX" ? undefined : position;
+  const teamsParam = todayTeams && todayTeams.length > 0 ? todayTeams.join(",") : undefined;
 
   const { data: players = [], isLoading } = useQuery({
-    queryKey: getGetPlayersQueryKey({ position: positionFilter }),
-    queryFn: () => getPlayers({ position: positionFilter }),
+    queryKey: getGetPlayersQueryKey({ position: positionFilter, teams: teamsParam }),
+    queryFn: () => getPlayers({ position: positionFilter, teams: teamsParam }),
     enabled: visible,
   });
 
@@ -166,9 +169,11 @@ export default function PlayerPickerModal({
             ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.border }]} />}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
-                <Feather name="search" size={32} color={colors.textSecondary} />
+                <Feather name={search ? "search" : "calendar"} size={32} color={colors.textSecondary} />
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  No players found for "{search}"
+                  {search
+                    ? `No players found for "${search}"`
+                    : "No eligible players for today's games"}
                 </Text>
               </View>
             }

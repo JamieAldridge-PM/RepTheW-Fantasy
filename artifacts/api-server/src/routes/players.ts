@@ -7,11 +7,13 @@ const router: IRouter = Router();
 
 router.get("/players", async (req, res): Promise<void> => {
   try {
-    const { position, team, gameId } = req.query;
+    const { position, team, teams, gameId } = req.query;
 
     let allowedTeams: Set<string> | null = null;
 
-    if (gameId) {
+    if (teams && typeof teams === "string") {
+      allowedTeams = new Set(teams.split(",").map((t) => t.trim()).filter(Boolean));
+    } else if (gameId) {
       const gid = parseInt(gameId as string);
       if (isNaN(gid)) {
         res.status(400).json({ error: "gameId must be a number" });
