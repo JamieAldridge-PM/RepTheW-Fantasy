@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
 import {
@@ -26,9 +27,12 @@ import {
   useGetLeagueDayPicks,
   useCreateLeague,
   useJoinLeague,
+  useGetFuturesMarkets,
 } from "@workspace/api-client-react";
+import type { FuturesMarketSummary } from "@workspace/api-client-react";
+import { MiniSparkline } from "@/components/MiniSparkline";
 
-type MainTab = "global" | "leagues";
+type MainTab = "global" | "leagues" | "futures";
 
 export default function LeaderboardScreen() {
   const colorScheme = useColorScheme();
@@ -36,7 +40,9 @@ export default function LeaderboardScreen() {
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
   const { user } = useUser();
-  const [activeTab, setActiveTab] = useState<MainTab>("global");
+  const router = useRouter();
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab, setActiveTab] = useState<MainTab>((tabParam as MainTab) ?? "global");
   const [selectedLeagueId, setSelectedLeagueId] = useState<number | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
@@ -73,6 +79,10 @@ export default function LeaderboardScreen() {
 
   const createLeagueMutation = useCreateLeague();
   const joinLeagueMutation = useJoinLeague();
+
+  const { data: futuresMarkets, isLoading: futuresLoading, refetch: refetchFutures } = useGetFuturesMarkets({
+    query: { enabled: activeTab === "futures" && !!user },
+  });
 
   const handleCreateLeague = async () => {
     if (!leagueName.trim() || !user) return;
@@ -441,6 +451,148 @@ export default function LeaderboardScreen() {
     );
   };
 
+  const renderFuturesTab = () => {
+    if (futuresLoading) {
+      return (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      );
+    }
+
+    if (!futuresMarkets || futuresMarkets.length === 0) {
+      return (
+        <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="trending-up" size={40} color={colors.textSecondary} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>No futures markets yet</Text>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            Season-long prediction markets will appear here once the season is set up.
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.futuresGrid}>
+        {futuresMarkets.map((market) => renderFuturesMarketCard(market))}
+      </View>
+    );
+  };
+
+  const renderFuturesMarketCard = (market: FuturesMarketSummary) => {
+    const isLocked = !!market.userPick;
+    const pick = market.userPick;
+    const leader = market.leader;
+    const movement = pick && pick.currentProb !== null && pick.currentProb !== undefined
+      ? pick.currentProb - pick.probAtLock
+      : null;
+
+    return (
+      <TouchableOpacity
+        key={market.id}
+        style={[
+          styles.futuresCard,
+          { backgroundColor: colors.card, borderColor: isLocked ? Colors.primary + "50" : colors.border },
+          isLocked && { borderWidth: 1.5 },
+        ]}
+        onPress={() => {
+          router.push({
+            pathname: "/(tabs)/futures-market",
+            params: { marketId: String(market.id), marketTitle: market.title },
+          });
+        }}
+      >
+        <View style={styles.futuresCardHeader}>
+          <View style={[styles.futuresCategoryBadge, { backgroundColor: Colors.secondary + "25" }]}>
+            <Text style={[styles.futuresCategoryText, { color: Colors.secondary }]}>{market.category}</Text>
+          </View>
+          {isLocked && (
+            <View style={[styles.lockedBadgeSm, { backgroundColor: Colors.primary + "20" }]}>
+              <Feather name="lock" size={10} color={Colors.primary} />
+              <Text style={[styles.lockedBadgeSmText, { color: Colors.primary }]}>Locked</Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={[styles.futuresCardTitle, { color: colors.text }]}>{market.title}</Text>
+
+        {!isLocked ? (
+          <>
+            {leader ? (
+              <View style={styles.futuresLeaderRow}>
+                <View style={[styles.futuresLeaderAvatar, { backgroundColor: Colors.secondary }]}>
+                  <Text style={styles.futuresLeaderInitial}>{leader.name.charAt(0)}</Text>
+                </View>
+                <View style={styles.futuresLeaderInfo}>
+                  <Text style={[styles.futuresLeaderName, { color: colors.text }]} numberOfLines={1}>{leader.name}</Text>
+                  {leader.team && (
+                    <Text style={[styles.futuresLeaderSub, { color: colors.textSecondary }]}>{leader.team}</Text>
+                  )}
+                </View>
+                <Text style={[styles.futuresLeaderProb, { color: Colors.primary }]}>{leader.probability}%</Text>
+              </View>
+            ) : (
+              <View style={styles.futuresLeaderRow}>
+                <Text style={[styles.futuresLeaderSub, { color: colors.textSecondary }]}>No odds set yet</Text>
+              </View>
+            )}
+            <View style={[styles.futuresCta, { backgroundColor: Colors.primary }]}>
+              <Feather name="trending-up" size={13} color="#FFFFFF" />
+              <Text style={styles.futuresCtaText}>Make your pick</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.futuresPickedRow}>
+              <View style={[styles.futuresLeaderAvatar, { backgroundColor: Colors.primary }]}>
+                <Text style={styles.futuresLeaderInitial}>{pick!.candidateName.charAt(0)}</Text>
+              </View>
+              <View style={styles.futuresLeaderInfo}>
+                <Text style={[styles.futuresLeaderName, { color: colors.text }]} numberOfLines={1}>{pick!.candidateName}</Text>
+                {pick!.candidateTeam && (
+                  <Text style={[styles.futuresLeaderSub, { color: colors.textSecondary }]}>{pick!.candidateTeam}</Text>
+                )}
+              </View>
+              <View style={styles.futuresProbCol}>
+                <Text style={[styles.futuresLeaderProb, { color: Colors.primary }]}>
+                  {pick!.currentProb !== null && pick!.currentProb !== undefined ? pick!.currentProb : pick!.probAtLock}%
+                </Text>
+                {movement !== null && movement !== 0 && (
+                  <View style={styles.movementRow}>
+                    <Feather
+                      name={movement > 0 ? "arrow-up" : "arrow-down"}
+                      size={11}
+                      color={movement > 0 ? "#22C55E" : "#EF4444"}
+                    />
+                    <Text style={[styles.movementText, { color: movement > 0 ? "#22C55E" : "#EF4444" }]}>
+                      {Math.abs(movement)}%
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+            <View style={styles.futuresLockedFooter}>
+              <Text style={[styles.futuresLockedFooterText, { color: colors.textSecondary }]}>
+                Locked at {pick!.probAtLock}%
+              </Text>
+              <View style={styles.futuresSparklineRow}>
+                {pick!.history && pick!.history.length >= 2 && (
+                  <MiniSparkline
+                    history={pick!.history}
+                    color={movement !== null && movement > 0 ? "#22C55E" : movement !== null && movement < 0 ? "#EF4444" : Colors.primary}
+                    width={50}
+                    height={18}
+                  />
+                )}
+                <Feather name="chevron-right" size={14} color={colors.textSecondary} />
+              </View>
+            </View>
+          </>
+        )}
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -451,6 +603,7 @@ export default function LeaderboardScreen() {
           onRefresh={() => {
             refetchGlobal();
             refetchLeagues();
+            refetchFutures();
           }}
           tintColor={Colors.primary}
         />
@@ -480,10 +633,18 @@ export default function LeaderboardScreen() {
             My Leagues
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === "futures" && { backgroundColor: Colors.primary }]}
+          onPress={() => setActiveTab("futures")}
+        >
+          <Text style={[styles.tabText, activeTab === "futures" ? styles.tabTextActive : { color: colors.textSecondary }]}>
+            Futures
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.content}>
-        {activeTab === "global" ? renderGlobalTab() : renderLeaguesTab()}
+        {activeTab === "global" ? renderGlobalTab() : activeTab === "futures" ? renderFuturesTab() : renderLeaguesTab()}
       </View>
 
       <Modal visible={showCreateModal} transparent animationType="slide">
@@ -961,5 +1122,126 @@ const styles = StyleSheet.create({
   modalBtnText: {
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
+  },
+  futuresGrid: {
+    gap: 12,
+  },
+  futuresCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  futuresCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  futuresCategoryBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  futuresCategoryText: {
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  lockedBadgeSm: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  lockedBadgeSmText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  futuresCardTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresLeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  futuresLeaderAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  futuresLeaderInitial: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresLeaderInfo: {
+    flex: 1,
+  },
+  futuresLeaderName: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  futuresLeaderSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  futuresLeaderProb: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 2,
+  },
+  futuresCtaText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  futuresPickedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  futuresProbCol: {
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  movementRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  movementText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  futuresLockedFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
+  futuresLockedFooterText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  futuresSparklineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
 });

@@ -39,7 +39,7 @@ artifacts-monorepo/
 └── package.json
 ```
 
-## Database Schema (10 tables)
+## Database Schema (14 tables)
 
 - **users** — id, username, email, favorite_teams
 - **players** — id, name, team, position, is_active (144 WNBA players seeded)
@@ -51,6 +51,10 @@ artifacts-monorepo/
 - **leagues** — id, name, created_by, invite_code (slug like wn-x4k9)
 - **league_members** — id, league_id, user_id, joined_at
 - **leaderboard_entries** — id, user_id, league_id, scope, total_score, rank, week_of
+- **futures_markets** — id, season, category, title, description, is_active, is_resolved, winner_candidate_id
+- **futures_candidates** — id, market_id, name, team, position, is_active
+- **futures_odds_snapshots** — id, candidate_id, implied_probability, recorded_at (append-only)
+- **user_futures_picks** — id, user_id, market_id, candidate_id, prob_at_lock, locked_at (unique per user+market)
 
 ## Fantasy Scoring (WNBA-native)
 
@@ -76,6 +80,14 @@ artifacts-monorepo/
 - `POST /api/leagues/join/:inviteCode` — join league
 - `GET /api/leagues/:id` — league with members
 - `POST /api/admin/finalize-game` — finalize game, compute fantasy scores
+
+### Futures Routes
+
+- `GET /api/futures/markets` — list all active markets with leader + user pick (requires auth)
+- `GET /api/futures/markets/:id/candidates` — full ranked candidate list for a market (requires auth)
+- `POST /api/futures/markets/:id/pick` — lock user's pick for a market; 409 if already picked (requires auth)
+- `GET /api/futures/my-picks` — all user's locked picks with probability history (requires auth)
+- `POST /api/admin/futures/snapshot` — insert probability snapshot for a candidate (requires x-admin-secret)
 
 ### Admin Simulator Routes (require x-admin-secret header)
 
@@ -105,8 +117,12 @@ A web-based dev/testing tool at `/admin-simulator/` for validating the scoring e
 1. **Home** — Today's slate, game cards, pick status badge
 2. **Picks** — Lineup builder (5 position slots: G, G, F, F, C)
 3. **Live** — Real-time pick tracker with live scores
-4. **Leaderboard** — Global weekly + My Leagues tabs
-5. **Profile** — Pick history, stats, settings
+4. **Leaderboard** — Global weekly + My Leagues + **Futures** tabs
+   - **Futures tab**: 6 market category cards (Championship, Best Record, Worst Record, MVP, ROTY, Comeback)
+   - Each card shows leader name + probability, or locked pick + movement if user has picked
+   - Tapping a card opens `/app/(tabs)/futures-market` with full ranked candidate list
+   - Lock confirmation modal warns pick is permanent; on confirm, card updates to locked state
+5. **Profile** — Pick history, stats, settings, **Futures Picks section** (with resolved badge)
 
 ## TypeScript & Composite Projects
 

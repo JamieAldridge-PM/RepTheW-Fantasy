@@ -18,7 +18,9 @@ import { useUser } from "@/contexts/UserContext";
 import {
   useGetProfileStats,
   useGetLineupHistory,
+  useGetMyFuturesPicks,
 } from "@workspace/api-client-react";
+import { MiniSparkline } from "@/components/MiniSparkline";
 
 function computeStreak(history: Array<{ totalScore: string | null }>): number {
   let streak = 0;
@@ -55,6 +57,10 @@ export default function ProfileScreen() {
     { userId: user?.userId ?? 0 },
     { query: { enabled: !!user } }
   );
+
+  const { data: myFuturesPicks, isLoading: futuresPicksLoading } = useGetMyFuturesPicks({
+    query: { enabled: !!user },
+  });
 
   const initial = user?.username?.[0]?.toUpperCase() ?? "?";
 
@@ -205,6 +211,106 @@ export default function ProfileScreen() {
                       {hasScore ? score.toFixed(1) : "—"}
                     </Text>
                     <Text style={[styles.historyScoreLabel, { color: colors.textSecondary }]}>pts</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>FUTURES PICKS</Text>
+
+        {futuresPicksLoading ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ActivityIndicator color={Colors.primary} />
+          </View>
+        ) : !myFuturesPicks || myFuturesPicks.length === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="trending-up" size={32} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No futures picks yet</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+              Lock in season-long predictions in the Ranks tab.
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.futuresList, { borderColor: colors.border }]}>
+            {myFuturesPicks.map((pick, index) => {
+              const movement = pick.currentProb - pick.probAtLock;
+              const movementPos = movement > 0;
+              return (
+                <View
+                  key={pick.id}
+                  style={[
+                    styles.futuresRow,
+                    { backgroundColor: colors.card },
+                    index < myFuturesPicks.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.futuresRowLeft}>
+                    <View style={styles.futuresRowTitleRow}>
+                      <Text style={[styles.futuresMarketName, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {pick.marketTitle}
+                      </Text>
+                      {pick.isResolved !== null && pick.isResolved && (
+                        <View style={[
+                          styles.resolvedBadge,
+                          { backgroundColor: pick.isCorrect ? "#22C55E20" : "#EF444420" }
+                        ]}>
+                          <Feather
+                            name={pick.isCorrect ? "check-circle" : "x-circle"}
+                            size={11}
+                            color={pick.isCorrect ? "#22C55E" : "#EF4444"}
+                          />
+                          <Text style={[
+                            styles.resolvedBadgeText,
+                            { color: pick.isCorrect ? "#22C55E" : "#EF4444" }
+                          ]}>
+                            {pick.isCorrect ? "Correct" : "Incorrect"}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={[styles.futuresCandidateName, { color: colors.text }]} numberOfLines={1}>
+                      {pick.candidateName}
+                    </Text>
+                    {pick.candidateTeam && (
+                      <Text style={[styles.futuresCandidateTeam, { color: colors.textSecondary }]}>
+                        {pick.candidateTeam}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.futuresRowRight}>
+                    {pick.history && pick.history.length >= 2 && (
+                      <MiniSparkline
+                        history={pick.history}
+                        color={movementPos ? "#22C55E" : movement < 0 ? "#EF4444" : Colors.primary}
+                        width={56}
+                        height={20}
+                      />
+                    )}
+                    <Text style={[styles.futuresCurrentProb, { color: Colors.primary }]}>
+                      {pick.currentProb}%
+                    </Text>
+                    {movement !== 0 && (
+                      <View style={styles.futuresMovement}>
+                        <Feather
+                          name={movementPos ? "arrow-up" : "arrow-down"}
+                          size={11}
+                          color={movementPos ? "#22C55E" : "#EF4444"}
+                        />
+                        <Text style={[
+                          styles.futuresMovementText,
+                          { color: movementPos ? "#22C55E" : "#EF4444" }
+                        ]}>
+                          {Math.abs(movement)}%
+                        </Text>
+                      </View>
+                    )}
+                    <Text style={[styles.futuresLockedAt, { color: colors.textSecondary }]}>
+                      Locked {pick.probAtLock}%
+                    </Text>
                   </View>
                 </View>
               );
@@ -400,5 +506,74 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontFamily: "Inter_500Medium",
+  },
+  futuresList: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  futuresRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  futuresRowLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  futuresRowTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  futuresMarketName: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  resolvedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  resolvedBadgeText: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresCandidateName: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresCandidateTeam: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  futuresRowRight: {
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  futuresCurrentProb: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+  },
+  futuresMovement: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  futuresMovementText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  futuresLockedAt: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
   },
 });

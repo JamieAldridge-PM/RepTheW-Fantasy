@@ -9,3 +9,7 @@ export * from "./score_events";
 export * from "./leagues";
 export * from "./league_members";
 export * from "./leaderboard_entries";
+export * from "./futures_markets";
+export * from "./futures_candidates";
+export * from "./futures_odds_snapshots";
+export * from "./user_futures_picks";
