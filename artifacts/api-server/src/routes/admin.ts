@@ -1,7 +1,19 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { gamesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import {
+  gamesTable,
+  slatesTable,
+  usersTable,
+  playersTable,
+  lineupsTable,
+  lineupPicksTable,
+  playerStatLinesTable,
+  scoreEventsTable,
+  leaderboardEntriesTable,
+  leaguesTable,
+  leagueMembersTable,
+} from "@workspace/db";
+import { eq, and, inArray } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
 import { upsertStatLines } from "../lib/upsertStatLines";
 import { statIngestionService } from "../lib/statIngestion";
@@ -404,6 +416,512 @@ router.post("/admin/sim/run", requireAdmin, async (req, res): Promise<void> => {
       return;
     }
     req.log.error({ err }, "Failed to run simulation");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// --- Demo Seed / Reset Endpoints ---
+
+const DEMO_USER_EMAIL = "demo@fullcourtpress.app";
+const DEMO_USER_USERNAME = "demo_user";
+const DEMO_GAME_EXTERNAL_ID = "DEMO_SIM_GAME";
+const DEMO_LEAGUE_INVITE_CODE = "DEMO_LEAGUE_CODE";
+
+const DEMO_OPPONENTS = [
+  { email: "demo_opp1@fullcourtpress.app", username: "demo_opp1" },
+  { email: "demo_opp2@fullcourtpress.app", username: "demo_opp2" },
+  { email: "demo_opp3@fullcourtpress.app", username: "demo_opp3" },
+];
+
+const ROLE_TO_POSITION: Record<string, string> = {
+  guard: "G",
+  forward: "F",
+  wildcard: "F",
+};
+
+const ROLE_TO_SLOT: Record<string, string> = {
+  guard: "G1",
+  forward: "F1",
+  wildcard: "F2",
+};
+
+async function getOrCreateUser(email: string, username: string): Promise<number> {
+  const existing = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.email, email));
+  if (existing.length > 0) return existing[0].id;
+
+  const inserted = await db
+    .insert(usersTable)
+    .values({ email, username })
+    .returning({ id: usersTable.id });
+  return inserted[0].id;
+}
+
+async function upsertPlayerByName(name: string, team: string, position: string): Promise<number> {
+  const existing = await db
+    .select({ id: playersTable.id })
+    .from(playersTable)
+    .where(eq(playersTable.name, name));
+  if (existing.length > 0) return existing[0].id;
+
+  const inserted = await db
+    .insert(playersTable)
+    .values({ name, team, position, isActive: true })
+    .returning({ id: playersTable.id });
+  return inserted[0].id;
+}
+
+function getTodayDateString(): string {
+  return new Date().toISOString().split("T")[0];
+}
+
+function getWeekOfMonday(): string {
+  const today = new Date();
+  const day = today.getDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + diff);
+  return monday.toISOString().split("T")[0];
+}
+
+interface SeedSimPlayer {
+  bdlPlayerId: number;
+  role: string;
+  name: string;
+  team: string;
+  quarters: Array<{
+    quarterLabel: string;
+    stats: Record<string, number>;
+    cumulativeStats: Record<string, number>;
+    fantasyScore: number;
+    cumulativeFantasyScore: number;
+  }>;
+  finalStats: {
+    pts: number; reb: number; ast: number; stl: number; blk: number;
+    tov: number; oreb: number; fga: number; fta: number;
+  };
+  finalFantasyScore: number;
+  scoringEvents: Array<{ category: string; eventType: string; points: number; description: string }>;
+}
+
+interface SeedSimResult {
+  bdlGameId: number;
+  players: SeedSimPlayer[];
+  totalLineupScore: number;
+  winThreshold: number;
+  outcome: "WIN" | "LOSS";
+}
+
+async function clearDemoLineupForUser(userId: number, slateId: number, gameId: number): Promise<void> {
+  const existing = await db
+    .select({ id: lineupsTable.id })
+    .from(lineupsTable)
+    .where(and(eq(lineupsTable.userId, userId), eq(lineupsTable.slateId, slateId)));
+  if (existing.length > 0) {
+    const lId = existing[0].id;
+    await db.delete(lineupPicksTable).where(eq(lineupPicksTable.lineupId, lId));
+    await db.delete(lineupsTable).where(eq(lineupsTable.id, lId));
+  }
+}
+
+async function getOrCreateDemoLeague(demoUserId: number): Promise<number> {
+  const existing = await db
+    .select({ id: leaguesTable.id })
+    .from(leaguesTable)
+    .where(eq(leaguesTable.inviteCode, DEMO_LEAGUE_INVITE_CODE));
+  if (existing.length > 0) return existing[0].id;
+
+  const [league] = await db
+    .insert(leaguesTable)
+    .values({ name: "Demo League", createdBy: demoUserId, inviteCode: DEMO_LEAGUE_INVITE_CODE })
+    .returning({ id: leaguesTable.id });
+  return league.id;
+}
+
+async function ensureLeagueMember(leagueId: number, userId: number): Promise<void> {
+  const existing = await db
+    .select({ id: leagueMembersTable.id })
+    .from(leagueMembersTable)
+    .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+  if (existing.length === 0) {
+    await db.insert(leagueMembersTable).values({ leagueId, userId });
+  }
+}
+
+router.post("/admin/sim/seed", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const { simResult, gameState, homeTeam, awayTeam } = req.body as {
+      simResult: SeedSimResult;
+      gameState: "scheduled" | "live" | "final";
+      homeTeam: string;
+      awayTeam: string;
+    };
+
+    if (!simResult || !gameState || !homeTeam || !awayTeam) {
+      res.status(400).json({ error: "simResult, gameState, homeTeam, and awayTeam are required" });
+      return;
+    }
+
+    if (!["scheduled", "live", "final"].includes(gameState)) {
+      res.status(400).json({ error: "gameState must be scheduled, live, or final" });
+      return;
+    }
+
+    const today = getTodayDateString();
+    const weekOf = getWeekOfMonday();
+
+    // 1. Ensure demo users exist (demo user + 3 simulated opponents)
+    const demoUserId = await getOrCreateUser(DEMO_USER_EMAIL, DEMO_USER_USERNAME);
+    const opponentIds: number[] = [];
+    for (const opp of DEMO_OPPONENTS) {
+      opponentIds.push(await getOrCreateUser(opp.email, opp.username));
+    }
+
+    // 2. Upsert demo league and add all demo users as members so Live tab can find opponents
+    const leagueId = await getOrCreateDemoLeague(demoUserId);
+    for (const uid of [demoUserId, ...opponentIds]) {
+      await ensureLeagueMember(leagueId, uid);
+    }
+
+    // 3. Upsert game with today's tip-off time (7:30 PM ET = 23:30 UTC)
+    const tipOffAt = new Date(`${today}T23:30:00.000Z`);
+
+    const existingGame = await db
+      .select({ id: gamesTable.id })
+      .from(gamesTable)
+      .where(eq(gamesTable.externalId, DEMO_GAME_EXTERNAL_ID));
+
+    let gameId: number;
+    if (existingGame.length > 0) {
+      gameId = existingGame[0].id;
+      await db
+        .update(gamesTable)
+        .set({ homeTeam, awayTeam, tipOffAt, status: gameState })
+        .where(eq(gamesTable.id, gameId));
+    } else {
+      const [g] = await db
+        .insert(gamesTable)
+        .values({ homeTeam, awayTeam, tipOffAt, status: gameState, externalId: DEMO_GAME_EXTERNAL_ID })
+        .returning({ id: gamesTable.id });
+      gameId = g.id;
+    }
+
+    // 4. Upsert slate for today
+    const existingSlate = await db
+      .select({ id: slatesTable.id, gameIds: slatesTable.gameIds })
+      .from(slatesTable)
+      .where(eq(slatesTable.gameDate, today));
+
+    let slateId: number;
+    if (existingSlate.length > 0) {
+      slateId = existingSlate[0].id;
+      const currentIds = (existingSlate[0].gameIds as number[]) ?? [];
+      if (!currentIds.includes(gameId)) {
+        await db.update(slatesTable).set({ gameIds: [...currentIds, gameId] }).where(eq(slatesTable.id, slateId));
+      }
+    } else {
+      const [s] = await db
+        .insert(slatesTable)
+        .values({ gameDate: today, gameIds: [gameId] })
+        .returning({ id: slatesTable.id });
+      slateId = s.id;
+    }
+
+    // 5. Upsert players for the 3 simulated players
+    const playerIdMap: Record<number, number> = {};
+    const playerIdList: number[] = [];
+    for (const p of simResult.players) {
+      const playerId = await upsertPlayerByName(p.name, p.team, ROLE_TO_POSITION[p.role] ?? "F");
+      playerIdMap[p.bdlPlayerId] = playerId;
+      playerIdList.push(playerId);
+    }
+
+    // 6. Create demo user lineup (clean up first)
+    await clearDemoLineupForUser(demoUserId, slateId, gameId);
+    const [lineupRow] = await db
+      .insert(lineupsTable)
+      .values({ userId: demoUserId, slateId, totalScore: "0" })
+      .returning({ id: lineupsTable.id });
+    const lineupId = lineupRow.id;
+
+    for (const p of simResult.players) {
+      await db.insert(lineupPicksTable).values({
+        lineupId,
+        playerId: playerIdMap[p.bdlPlayerId],
+        gameId,
+        positionSlot: ROLE_TO_SLOT[p.role] ?? "F2",
+      });
+    }
+
+    // 7. Always clear any existing stat lines/events for this game (ensures idempotency across mode transitions)
+    const existingStatLines = await db
+      .select({ id: playerStatLinesTable.id })
+      .from(playerStatLinesTable)
+      .where(eq(playerStatLinesTable.gameId, gameId));
+
+    if (existingStatLines.length > 0) {
+      const statLineIds = existingStatLines.map((s) => s.id);
+      await db.delete(scoreEventsTable).where(inArray(scoreEventsTable.playerStatLineId, statLineIds));
+      await db.delete(playerStatLinesTable).where(eq(playerStatLinesTable.gameId, gameId));
+    }
+
+    // 8. Insert stat lines and score events only for live or final states
+    let demoTotalScore = 0;
+    if (gameState !== "scheduled") {
+      for (const p of simResult.players) {
+        const playerId = playerIdMap[p.bdlPlayerId];
+
+        let statsToUse: StatInput;
+        if (gameState === "live") {
+          const q3Cum = p.quarters[2]?.cumulativeStats ?? p.finalStats;
+          statsToUse = {
+            pts: q3Cum.pts ?? 0,
+            reb: q3Cum.reb ?? 0,
+            ast: q3Cum.ast ?? 0,
+            stl: q3Cum.stl ?? 0,
+            blk: q3Cum.blk ?? 0,
+            tov: q3Cum.tov ?? 0,
+            oreb: q3Cum.oreb ?? 0,
+            fga: q3Cum.fga ?? 0,
+            fta: q3Cum.fta ?? 0,
+            q1Pts: p.quarters[0]?.stats.pts ?? 0,
+            q2Pts: p.quarters[1]?.stats.pts ?? 0,
+            q3Pts: p.quarters[2]?.stats.pts ?? 0,
+            q4Pts: 0,
+          };
+        } else {
+          statsToUse = {
+            ...p.finalStats,
+            q1Pts: p.quarters[0]?.stats.pts ?? 0,
+            q2Pts: p.quarters[1]?.stats.pts ?? 0,
+            q3Pts: p.quarters[2]?.stats.pts ?? 0,
+            q4Pts: p.quarters[3]?.stats.pts ?? 0,
+          };
+        }
+
+        const { events, fantasyScore } = scoreStatLine(statsToUse);
+        demoTotalScore += fantasyScore;
+
+        const [statLineRow] = await db
+          .insert(playerStatLinesTable)
+          .values({
+            playerId,
+            gameId,
+            pts: statsToUse.pts,
+            reb: statsToUse.reb,
+            ast: statsToUse.ast,
+            stl: statsToUse.stl,
+            blk: statsToUse.blk,
+            tov: statsToUse.tov,
+            oreb: statsToUse.oreb ?? 0,
+            fga: statsToUse.fga ?? 0,
+            fta: statsToUse.fta ?? 0,
+            q1Pts: statsToUse.q1Pts ?? 0,
+            q2Pts: statsToUse.q2Pts ?? 0,
+            q3Pts: statsToUse.q3Pts ?? 0,
+            q4Pts: statsToUse.q4Pts ?? 0,
+            clutchPts: 0, clutchReb: 0, clutchAst: 0, clutchStl: 0, clutchBlk: 0, clutchTov: 0,
+            fantasyScore: fantasyScore.toString(),
+          })
+          .returning({ id: playerStatLinesTable.id });
+
+        if (events.length > 0) {
+          await db.insert(scoreEventsTable).values(
+            events.map((e) => ({
+              playerStatLineId: statLineRow.id,
+              category: e.category,
+              eventType: e.eventType,
+              points: e.points.toString(),
+              description: e.description,
+            }))
+          );
+        }
+
+        await db
+          .update(lineupPicksTable)
+          .set({ fantasyScore: fantasyScore.toString() })
+          .where(and(eq(lineupPicksTable.lineupId, lineupId), eq(lineupPicksTable.playerId, playerId)));
+      }
+    }
+
+    // Update demo user lineup total score
+    await db.update(lineupsTable).set({ totalScore: demoTotalScore.toString() }).where(eq(lineupsTable.id, lineupId));
+
+    // 9. Always create opponent lineups so Leaderboard + Live tab find them in all seed modes
+    // For scheduled: scores are 0; for live/final: proportional scores
+    const oppScoreMultipliers = [0.82 + Math.random() * 0.12, 0.65 + Math.random() * 0.12, 0.48 + Math.random() * 0.12];
+
+    for (let i = 0; i < opponentIds.length; i++) {
+      const oppId = opponentIds[i];
+      const oppTotalScore = gameState !== "scheduled"
+        ? Math.round(demoTotalScore * oppScoreMultipliers[i] * 100) / 100
+        : 0;
+
+      await clearDemoLineupForUser(oppId, slateId, gameId);
+      const [oppLineupRow] = await db
+        .insert(lineupsTable)
+        .values({ userId: oppId, slateId, totalScore: oppTotalScore.toString() })
+        .returning({ id: lineupsTable.id });
+
+      for (const p of simResult.players) {
+        const pickFantasyScore = gameState !== "scheduled"
+          ? Math.round(p.finalFantasyScore * oppScoreMultipliers[i] * 100) / 100
+          : 0;
+        await db.insert(lineupPicksTable).values({
+          lineupId: oppLineupRow.id,
+          playerId: playerIdMap[p.bdlPlayerId],
+          gameId,
+          positionSlot: ROLE_TO_SLOT[p.role] ?? "F2",
+          fantasyScore: pickFantasyScore.toString(),
+        });
+      }
+    }
+
+    // 10. Write leaderboard_entries for any route that reads them directly (always, all modes)
+    const allDemoUserIds = [demoUserId, ...opponentIds];
+    for (const uid of allDemoUserIds) {
+      await db.delete(leaderboardEntriesTable).where(
+        and(eq(leaderboardEntriesTable.userId, uid), eq(leaderboardEntriesTable.weekOf, weekOf))
+      );
+    }
+
+    const leaderboardData = [
+      { userId: demoUserId, score: demoTotalScore },
+      ...opponentIds.map((uid, i) => ({
+        userId: uid,
+        score: gameState !== "scheduled" ? Math.round(demoTotalScore * oppScoreMultipliers[i] * 100) / 100 : 0,
+      })),
+    ].sort((a, b) => b.score - a.score);
+
+    for (let i = 0; i < leaderboardData.length; i++) {
+      await db.insert(leaderboardEntriesTable).values({
+        userId: leaderboardData[i].userId,
+        scope: "global",
+        totalScore: leaderboardData[i].score.toString(),
+        rank: i + 1,
+        weekOf,
+      });
+    }
+
+    res.json({
+      success: true,
+      gameId,
+      slateId,
+      lineupId,
+      demoUserId,
+      leagueId,
+      gameState,
+      today,
+      message: `Demo data seeded. Check the mobile app Home, Picks, ${gameState !== "scheduled" ? "Live, and Leaderboard" : "and Picks"} tabs.`,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to seed demo data");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/admin/sim/reset-demo", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const today = getTodayDateString();
+    const weekOf = getWeekOfMonday();
+
+    // Find all demo user IDs
+    const demoEmailList = [DEMO_USER_EMAIL, ...DEMO_OPPONENTS.map((o) => o.email)];
+    const demoUsers = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(inArray(usersTable.email, demoEmailList));
+    const demoUserIds = demoUsers.map((u) => u.id);
+
+    // Find the demo game
+    const demoGames = await db
+      .select({ id: gamesTable.id })
+      .from(gamesTable)
+      .where(eq(gamesTable.externalId, DEMO_GAME_EXTERNAL_ID));
+
+    if (demoGames.length === 0 && demoUserIds.length === 0) {
+      res.json({ success: true, message: "No demo data found to clear" });
+      return;
+    }
+
+    if (demoGames.length > 0) {
+      const gameId = demoGames[0].id;
+
+      // Delete score events and stat lines for this game
+      const statLines = await db
+        .select({ id: playerStatLinesTable.id })
+        .from(playerStatLinesTable)
+        .where(eq(playerStatLinesTable.gameId, gameId));
+
+      if (statLines.length > 0) {
+        const statLineIds = statLines.map((s) => s.id);
+        await db.delete(scoreEventsTable).where(inArray(scoreEventsTable.playerStatLineId, statLineIds));
+        await db.delete(playerStatLinesTable).where(eq(playerStatLinesTable.gameId, gameId));
+      }
+
+      // Delete all lineup picks tied to this game (demo user + opponents)
+      const picks = await db
+        .select({ id: lineupPicksTable.id, lineupId: lineupPicksTable.lineupId })
+        .from(lineupPicksTable)
+        .where(eq(lineupPicksTable.gameId, gameId));
+
+      const lineupIds = [...new Set(picks.map((p) => p.lineupId))];
+      if (picks.length > 0) {
+        await db.delete(lineupPicksTable).where(eq(lineupPicksTable.gameId, gameId));
+      }
+
+      // Delete associated lineups
+      if (lineupIds.length > 0) {
+        await db.delete(lineupsTable).where(inArray(lineupsTable.id, lineupIds));
+      }
+
+      // Remove game from slate game_ids
+      const slates = await db
+        .select({ id: slatesTable.id, gameIds: slatesTable.gameIds })
+        .from(slatesTable)
+        .where(eq(slatesTable.gameDate, today));
+
+      for (const slate of slates) {
+        const currentIds = (slate.gameIds as number[]) ?? [];
+        const updatedIds = currentIds.filter((id) => id !== gameId);
+        if (updatedIds.length === 0) {
+          await db.delete(slatesTable).where(eq(slatesTable.id, slate.id));
+        } else {
+          await db.update(slatesTable).set({ gameIds: updatedIds }).where(eq(slatesTable.id, slate.id));
+        }
+      }
+
+      // Delete the game
+      await db.delete(gamesTable).where(eq(gamesTable.id, gameId));
+    }
+
+    // Delete leaderboard entries for demo users this week
+    if (demoUserIds.length > 0) {
+      await db.delete(leaderboardEntriesTable).where(
+        and(
+          inArray(leaderboardEntriesTable.userId, demoUserIds),
+          eq(leaderboardEntriesTable.weekOf, weekOf)
+        )
+      );
+    }
+
+    // Clean up demo league members and league
+    const demoLeague = await db
+      .select({ id: leaguesTable.id })
+      .from(leaguesTable)
+      .where(eq(leaguesTable.inviteCode, DEMO_LEAGUE_INVITE_CODE));
+
+    if (demoLeague.length > 0) {
+      const leagueId = demoLeague[0].id;
+      await db.delete(leagueMembersTable).where(eq(leagueMembersTable.leagueId, leagueId));
+      await db.delete(leaguesTable).where(eq(leaguesTable.id, leagueId));
+    }
+
+    res.json({ success: true, message: "Demo data cleared successfully" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to reset demo data");
     res.status(500).json({ error: "Internal server error" });
   }
 });

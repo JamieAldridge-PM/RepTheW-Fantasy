@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { motion, AnimatePresence } from "framer-motion";
-import { Terminal, Shield, Search, RotateCcw, Activity, CheckCircle2, XCircle, AlertCircle, ChevronRight, ChevronLeft } from "lucide-react";
+import { Terminal, Shield, Search, RotateCcw, Activity, CheckCircle2, XCircle, AlertCircle, ChevronRight, ChevronLeft, Database, Trash2 } from "lucide-react";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -106,6 +106,11 @@ function AdminSimulator() {
   const [isSimulating, setIsSimulating] = useState(false);
   const [simResult, setSimResult] = useState<SimResult | null>(null);
   const [currentQuarter, setCurrentQuarter] = useState(0);
+
+  const [seedGameState, setSeedGameState] = useState<"scheduled" | "live" | "final">("final");
+  const [seedStatus, setSeedStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [seedMessage, setSeedMessage] = useState<string | null>(null);
+  const [clearStatus, setClearStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,6 +270,53 @@ function AdminSimulator() {
     setSimResult(null);
     setCurrentQuarter(0);
     setSelectedGame(null);
+    setSeedStatus("idle");
+    setSeedMessage(null);
+    setClearStatus("idle");
+  };
+
+  const handleSeedData = async () => {
+    if (!simResult || !selectedGame) return;
+    setSeedStatus("loading");
+    setSeedMessage(null);
+    try {
+      const payload = {
+        simResult,
+        gameState: seedGameState,
+        homeTeam: selectedGame.homeTeam?.abbreviation ?? "HOME",
+        awayTeam: selectedGame.visitorTeam?.abbreviation ?? "AWAY",
+      };
+      const res = await fetch("/api/admin/sim/seed", {
+        method: "POST",
+        headers: { "x-admin-secret": adminSecret, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Seed failed");
+      setSeedStatus("success");
+      setSeedMessage(data.message ?? "Demo data seeded successfully.");
+    } catch (err: unknown) {
+      setSeedStatus("error");
+      setSeedMessage(err instanceof Error ? err.message : "Seed failed");
+    }
+  };
+
+  const handleClearDemo = async () => {
+    setClearStatus("loading");
+    try {
+      const res = await fetch("/api/admin/sim/reset-demo", {
+        method: "POST",
+        headers: { "x-admin-secret": adminSecret, "Content-Type": "application/json" },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Reset failed");
+      setClearStatus("success");
+      setSeedStatus("idle");
+      setSeedMessage(null);
+    } catch (err: unknown) {
+      setClearStatus("error");
+      setSeedMessage(err instanceof Error ? err.message : "Reset failed");
+    }
   };
 
   const isLineupFull = lineup.every((s) => s.player !== null);
@@ -771,6 +823,100 @@ function AdminSimulator() {
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Seed App Data Panel */}
+            <div className="border border-border rounded-lg bg-card overflow-hidden" data-testid="seed-panel">
+              <div className="bg-secondary/30 px-5 py-3 border-b border-border flex items-center gap-3">
+                <Database className="h-4 w-4 text-primary" />
+                <span className="text-sm font-bold uppercase tracking-widest">Seed App Data</span>
+              </div>
+              <div className="p-5 space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  Push this simulation's results into the app database so the mobile UI can be reviewed with realistic data. The data is tied to a designated demo account and does not affect real users.
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                  <div className="space-y-1 flex-shrink-0">
+                    <label className="text-xs uppercase tracking-widest text-muted-foreground font-medium">Game State</label>
+                    <select
+                      value={seedGameState}
+                      onChange={(e) => setSeedGameState(e.target.value as "scheduled" | "live" | "final")}
+                      className="flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                      data-testid="select-seed-game-state"
+                      disabled={seedStatus === "loading"}
+                    >
+                      <option value="scheduled">Scheduled — lineup locked, no scores yet</option>
+                      <option value="live">Live — Q1–Q3 stats populated</option>
+                      <option value="final">Final — full game stats and leaderboard</option>
+                    </select>
+                  </div>
+
+                  <button
+                    onClick={handleSeedData}
+                    disabled={seedStatus === "loading" || clearStatus === "loading"}
+                    className="inline-flex items-center justify-center rounded-md text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-5 uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+                    data-testid="button-seed-now"
+                  >
+                    {seedStatus === "loading" ? (
+                      <><Activity className="h-3.5 w-3.5 animate-spin mr-2" /> Seeding...</>
+                    ) : seedStatus === "success" ? (
+                      <><CheckCircle2 className="h-3.5 w-3.5 mr-2" /> Re-seed</>
+                    ) : (
+                      <><Database className="h-3.5 w-3.5 mr-2" /> Seed Now</>
+                    )}
+                  </button>
+                </div>
+
+                {seedStatus === "success" && seedMessage && (
+                  <div className="bg-primary/10 border border-primary/20 rounded-md p-3 text-xs text-primary space-y-1">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
+                      Seeded successfully
+                    </div>
+                    <p className="text-primary/80">{seedMessage}</p>
+                    <p className="text-primary/70 mt-1">
+                      Screens to check: <span className="font-bold">Home</span> (today's game) · <span className="font-bold">Picks</span> (locked lineup) {seedGameState !== "scheduled" && (<>· <span className="font-bold">Live</span> (scores &amp; events) · <span className="font-bold">Leaderboard</span> (rankings)</>)}
+                    </p>
+                  </div>
+                )}
+
+                {seedStatus === "error" && seedMessage && (
+                  <div className="bg-destructive/10 border border-destructive/20 rounded-md p-3 text-xs text-destructive flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                    <span>{seedMessage}</span>
+                  </div>
+                )}
+
+                {clearStatus === "error" && !seedMessage && (
+                  <div className="bg-destructive/10 border border-destructive/20 rounded-md p-3 text-xs text-destructive flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                    <span>Failed to clear demo data</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-1 border-t border-border/50">
+                  {clearStatus === "success" ? (
+                    <span className="text-xs text-primary flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3 w-3" /> Demo data cleared
+                    </span>
+                  ) : (
+                    <button
+                      onClick={handleClearDemo}
+                      disabled={clearStatus === "loading" || seedStatus === "loading"}
+                      className="text-xs text-muted-foreground hover:text-destructive transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                      data-testid="button-clear-demo"
+                    >
+                      {clearStatus === "loading" ? (
+                        <><Activity className="h-3 w-3 animate-spin" /> Clearing...</>
+                      ) : (
+                        <><Trash2 className="h-3 w-3" /> Clear Demo Data</>
+                      )}
+                    </button>
+                  )}
+                  <span className="text-[10px] text-muted-foreground/50">demo@fullcourtpress.app</span>
+                </div>
               </div>
             </div>
           </div>
