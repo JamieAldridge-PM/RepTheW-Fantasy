@@ -291,10 +291,15 @@ function AdminSimulator() {
         headers: { "x-admin-secret": adminSecret, "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Seed failed");
+      let data: Record<string, unknown>;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`API server returned a non-JSON response (HTTP ${res.status}). The server may be starting up — wait a few seconds and try again.`);
+      }
+      if (!res.ok) throw new Error((data.error as string) || `Seed failed (HTTP ${res.status})`);
       setSeedStatus("success");
-      setSeedMessage(data.message ?? "Demo data seeded successfully.");
+      setSeedMessage((data.message as string) ?? "Demo data seeded successfully.");
     } catch (err: unknown) {
       setSeedStatus("error");
       setSeedMessage(err instanceof Error ? err.message : "Seed failed");
@@ -308,8 +313,13 @@ function AdminSimulator() {
         method: "POST",
         headers: { "x-admin-secret": adminSecret, "Content-Type": "application/json" },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Reset failed");
+      let data: Record<string, unknown>;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`API server returned a non-JSON response (HTTP ${res.status}). The server may be starting up — wait a few seconds and try again.`);
+      }
+      if (!res.ok) throw new Error((data.error as string) || "Reset failed");
       setClearStatus("success");
       setSeedStatus("idle");
       setSeedMessage(null);
