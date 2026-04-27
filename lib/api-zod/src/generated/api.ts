@@ -198,6 +198,12 @@ export const GetPlayersResponseItem = zod.object({
   team: zod.string(),
   position: zod.string(),
   isActive: zod.boolean(),
+  tier: zod
+    .number()
+    .nullish()
+    .describe(
+      "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+    ),
 });
 export const GetPlayersResponse = zod.array(GetPlayersResponseItem);
 
@@ -223,6 +229,12 @@ export const GetPlayerResponse = zod.object({
   team: zod.string(),
   position: zod.string(),
   isActive: zod.boolean(),
+  tier: zod
+    .number()
+    .nullish()
+    .describe(
+      "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+    ),
 });
 
 /**
@@ -245,6 +257,12 @@ export const UpdatePlayerResponse = zod.object({
   team: zod.string(),
   position: zod.string(),
   isActive: zod.boolean(),
+  tier: zod
+    .number()
+    .nullish()
+    .describe(
+      "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+    ),
 });
 
 /**
@@ -476,8 +494,8 @@ export const DeleteGameParams = zod.object({
 /**
  * @summary Submit a lineup
  */
-export const submitLineupBodyPicksMin = 5;
-export const submitLineupBodyPicksMax = 5;
+export const submitLineupBodyPicksMin = 3;
+export const submitLineupBodyPicksMax = 3;
 
 export const SubmitLineupBody = zod.object({
   userId: zod.number(),
@@ -487,7 +505,7 @@ export const SubmitLineupBody = zod.object({
       zod.object({
         playerId: zod.number(),
         gameId: zod.number(),
-        positionSlot: zod.string(),
+        positionSlot: zod.enum(["guard", "post", "flex"]),
       }),
     )
     .min(submitLineupBodyPicksMin)
@@ -548,6 +566,12 @@ export const GetTodayLineupResponse = zod.object({
           team: zod.string(),
           position: zod.string(),
           isActive: zod.boolean(),
+          tier: zod
+            .number()
+            .nullish()
+            .describe(
+              "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+            ),
         })
         .optional(),
       statLine: zod
@@ -769,6 +793,12 @@ export const GetLiveMatchupResponse = zod.object({
         team: zod.string(),
         position: zod.string(),
         isActive: zod.boolean(),
+        tier: zod
+          .number()
+          .nullish()
+          .describe(
+            "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+          ),
       }),
       statLine: zod
         .object({
@@ -800,6 +830,12 @@ export const GetLiveMatchupResponse = zod.object({
         team: zod.string(),
         position: zod.string(),
         isActive: zod.boolean(),
+        tier: zod
+          .number()
+          .nullish()
+          .describe(
+            "Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.",
+          ),
       }),
       statLine: zod
         .object({

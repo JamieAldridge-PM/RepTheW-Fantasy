@@ -10,7 +10,7 @@ export const lineupPicksTable = pgTable("lineup_picks", {
   lineupId: integer("lineup_id").notNull().references(() => lineupsTable.id),
   playerId: integer("player_id").notNull().references(() => playersTable.id),
   gameId: integer("game_id").notNull().references(() => gamesTable.id),
-  positionSlot: text("position_slot").notNull(), // G1, G2, F1, F2, C
+  positionSlot: text("position_slot").notNull(), // "guard" | "post" | "flex"
   fantasyScore: numeric("fantasy_score", { precision: 10, scale: 2 }),
 });
 

@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { playersTable, gamesTable } from "@workspace/db";
-import { eq, or } from "drizzle-orm";
+import { playersTable, gamesTable, playerTierAssignmentsTable } from "@workspace/db";
+import { eq, and, lte, or, isNull } from "drizzle-orm";
 import { searchWnbaPlayerByName, fetchWnbaCareerAverages } from "../lib/balldontlie";
 
 const router: IRouter = Router();
@@ -29,12 +29,33 @@ router.get("/players", async (req, res): Promise<void> => {
       }
     }
 
-    const players = await db
-      .select()
+    const today = new Date().toISOString().split("T")[0]!;
+
+    // Join with current tier assignments
+    const rows = await db
+      .select({
+        id: playersTable.id,
+        name: playersTable.name,
+        team: playersTable.team,
+        position: playersTable.position,
+        isActive: playersTable.isActive,
+        tier: playerTierAssignmentsTable.tier,
+      })
       .from(playersTable)
+      .leftJoin(
+        playerTierAssignmentsTable,
+        and(
+          eq(playerTierAssignmentsTable.playerId, playersTable.id),
+          lte(playerTierAssignmentsTable.validFrom, today),
+          or(
+            isNull(playerTierAssignmentsTable.validTo),
+            lte(today, playerTierAssignmentsTable.validTo!)
+          )
+        )
+      )
       .where(eq(playersTable.isActive, true));
 
-    let filtered = players;
+    let filtered = rows;
     if (allowedTeams !== null) {
       filtered = filtered.filter((p) => allowedTeams!.has(p.team));
     }
@@ -65,17 +86,37 @@ router.get("/players/:playerId", async (req, res): Promise<void> => {
       return;
     }
 
-    const players = await db
-      .select()
+    const today = new Date().toISOString().split("T")[0]!;
+
+    const rows = await db
+      .select({
+        id: playersTable.id,
+        name: playersTable.name,
+        team: playersTable.team,
+        position: playersTable.position,
+        isActive: playersTable.isActive,
+        tier: playerTierAssignmentsTable.tier,
+      })
       .from(playersTable)
+      .leftJoin(
+        playerTierAssignmentsTable,
+        and(
+          eq(playerTierAssignmentsTable.playerId, playersTable.id),
+          lte(playerTierAssignmentsTable.validFrom, today),
+          or(
+            isNull(playerTierAssignmentsTable.validTo),
+            lte(today, playerTierAssignmentsTable.validTo!)
+          )
+        )
+      )
       .where(eq(playersTable.id, playerId));
 
-    if (players.length === 0) {
+    if (rows.length === 0) {
       res.status(404).json({ error: "Player not found" });
       return;
     }
 
-    res.json(players[0]);
+    res.json(rows[0]);
   } catch (err) {
     req.log.error({ err }, "Failed to get player");
     res.status(500).json({ error: "Internal server error" });
@@ -101,7 +142,7 @@ router.post("/players", async (req, res): Promise<void> => {
       .values({ name, team, position, isActive: true })
       .returning();
 
-    res.status(201).json(players[0]);
+    res.status(201).json({ ...players[0], tier: null });
   } catch (err) {
     req.log.error({ err }, "Failed to create player");
     res.status(500).json({ error: "Internal server error" });
@@ -146,7 +187,7 @@ router.put("/players/:playerId", async (req, res): Promise<void> => {
       return;
     }
 
-    res.json(updated[0]);
+    res.json({ ...updated[0], tier: null });
   } catch (err) {
     req.log.error({ err }, "Failed to update player");
     res.status(500).json({ error: "Internal server error" });

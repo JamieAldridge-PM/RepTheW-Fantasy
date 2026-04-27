@@ -7,10 +7,18 @@ import {
   slatesTable,
   gamesTable,
   playerStatLinesTable,
+  playerTierAssignmentsTable,
 } from "@workspace/db";
-import { eq, and, inArray, desc } from "drizzle-orm";
+import { eq, and, inArray, desc, lte, or, isNull } from "drizzle-orm";
 
 const router: IRouter = Router();
+
+// Slot rules: slot name → allowed positions and tiers
+const SLOT_RULES: Record<string, { positions: string[] | null; tiers: number[] }> = {
+  guard: { positions: ["G"], tiers: [1, 2] },
+  post: { positions: ["F", "C"], tiers: [1, 2] },
+  flex: { positions: null, tiers: [3, 4] },
+};
 
 router.post("/lineups", async (req, res): Promise<void> => {
   try {
@@ -19,6 +27,30 @@ router.post("/lineups", async (req, res): Promise<void> => {
     if (!userId || !slateId || !picks || picks.length !== 3) {
       res.status(400).json({ error: "userId, slateId, and 3 picks are required" });
       return;
+    }
+
+    const slotNames = ["guard", "post", "flex"];
+    for (const pick of picks) {
+      if (!slotNames.includes(pick.positionSlot)) {
+        res.status(400).json({
+          error: `Invalid positionSlot "${pick.positionSlot}". Must be one of: guard, post, flex`,
+        });
+        return;
+      }
+    }
+
+    // Enforce exactly one of each slot (guard, post, flex)
+    const slotCounts = picks.reduce((acc: Record<string, number>, p: { positionSlot: string }) => {
+      acc[p.positionSlot] = (acc[p.positionSlot] ?? 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    for (const slot of slotNames) {
+      if (slotCounts[slot] !== 1) {
+        res.status(400).json({
+          error: `Lineup must have exactly one pick for each slot (guard, post, flex). Got ${slotCounts[slot] ?? 0} for "${slot}".`,
+        });
+        return;
+      }
     }
 
     const existing = await db
@@ -34,6 +66,25 @@ router.post("/lineups", async (req, res): Promise<void> => {
     if (existing.length > 0) {
       res.status(400).json({ error: "You already have a lineup for this slate" });
       return;
+    }
+
+    // Verify slateId exists and all submitted gameIds belong to it
+    const slates = await db
+      .select()
+      .from(slatesTable)
+      .where(eq(slatesTable.id, slateId));
+    if (slates.length === 0) {
+      res.status(400).json({ error: `Slate ${slateId} not found.` });
+      return;
+    }
+    const slateGameIds = new Set<number>((slates[0].gameIds ?? []) as number[]);
+    for (const pick of picks) {
+      if (!slateGameIds.has(pick.gameId)) {
+        res.status(400).json({
+          error: `Game ${pick.gameId} is not part of slate ${slateId}.`,
+        });
+        return;
+      }
     }
 
     const gameIds = Array.from(new Set<number>(picks.map((p: { gameId: number }) => p.gameId)));
@@ -52,6 +103,91 @@ router.post("/lineups", async (req, res): Promise<void> => {
       if (game.tipOffAt && new Date(game.tipOffAt) <= new Date()) {
         res.status(400).json({
           error: "Picks are locked — game has already started",
+        });
+        return;
+      }
+    }
+
+    // Reject duplicate players
+    const playerIdSet = new Set<number>(picks.map((p: { playerId: number }) => p.playerId));
+    if (playerIdSet.size !== picks.length) {
+      res.status(400).json({ error: "Each pick must use a different player." });
+      return;
+    }
+
+    // Validate tier/slot rules for each pick
+    // Use slate.gameDate as the reference date so tier assignments are correct for the
+    // actual game day (guards against timezone edge cases and future-slate submissions)
+    const slateDate = slates[0].gameDate;
+    const playerIds = picks.map((p: { playerId: number }) => p.playerId);
+
+    // Build game→teams map for player-game consistency check
+    const gameTeamsMap = new Map<number, Set<string>>(
+      games.map((g) => [g.id, new Set([g.homeTeam, g.awayTeam])])
+    );
+
+    const playerRows = await db
+      .select({
+        id: playersTable.id,
+        position: playersTable.position,
+        team: playersTable.team,
+        tier: playerTierAssignmentsTable.tier,
+      })
+      .from(playersTable)
+      .leftJoin(
+        playerTierAssignmentsTable,
+        and(
+          eq(playerTierAssignmentsTable.playerId, playersTable.id),
+          lte(playerTierAssignmentsTable.validFrom, slateDate),
+          or(
+            isNull(playerTierAssignmentsTable.validTo),
+            lte(slateDate, playerTierAssignmentsTable.validTo!)
+          )
+        )
+      )
+      .where(inArray(playersTable.id, playerIds));
+
+    const playerMap = new Map(playerRows.map((p) => [p.id, p]));
+
+    for (const pick of picks) {
+      const player = playerMap.get(pick.playerId);
+      if (!player) {
+        res.status(400).json({ error: `Player ${pick.playerId} not found` });
+        return;
+      }
+
+      // Verify player's team actually plays in the submitted game
+      const gameTeams = gameTeamsMap.get(pick.gameId);
+      if (!gameTeams || !gameTeams.has(player.team)) {
+        res.status(400).json({
+          error: `Player ${pick.playerId} (${player.team}) is not in game ${pick.gameId}.`,
+        });
+        return;
+      }
+
+      const rule = SLOT_RULES[pick.positionSlot];
+      if (!rule) {
+        res.status(400).json({ error: `Unknown slot: ${pick.positionSlot}` });
+        return;
+      }
+
+      // Players with no active tier assignment are treated as T4 (Value/flex-eligible only)
+      const playerTier = player.tier ?? 4;
+
+      if (!rule.tiers.includes(playerTier)) {
+        const tierLabel = pick.positionSlot === "flex"
+          ? "Starter (T3) or Value (T4)"
+          : "Elite (T1) or Star (T2)";
+        res.status(400).json({
+          error: `${pick.positionSlot} slot requires a ${tierLabel} player. ${player.position} player is Tier ${playerTier}.`,
+        });
+        return;
+      }
+
+      if (rule.positions && !rule.positions.includes(player.position)) {
+        const posLabel = pick.positionSlot === "guard" ? "Guard (G)" : "Forward (F) or Center (C)";
+        res.status(400).json({
+          error: `${pick.positionSlot} slot requires a ${posLabel} player.`,
         });
         return;
       }

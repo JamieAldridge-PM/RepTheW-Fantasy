@@ -80,6 +80,8 @@ export interface Player {
   team: string;
   position: string;
   isActive: boolean;
+  /** Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned. */
+  tier?: number | null;
 }
 
 export interface SeasonAverages {
@@ -134,18 +136,27 @@ export interface SlateWithGames {
   games: Game[];
 }
 
+export type PickRequestPositionSlot =
+  (typeof PickRequestPositionSlot)[keyof typeof PickRequestPositionSlot];
+
+export const PickRequestPositionSlot = {
+  guard: "guard",
+  post: "post",
+  flex: "flex",
+} as const;
+
 export interface PickRequest {
   playerId: number;
   gameId: number;
-  positionSlot: string;
+  positionSlot: PickRequestPositionSlot;
 }
 
 export interface SubmitLineupRequest {
   userId: number;
   slateId: number;
   /**
-   * @minItems 5
-   * @maxItems 5
+   * @minItems 3
+   * @maxItems 3
    */
   picks: PickRequest[];
 }

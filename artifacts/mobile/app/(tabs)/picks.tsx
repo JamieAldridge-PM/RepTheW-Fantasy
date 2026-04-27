@@ -28,31 +28,26 @@ import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
 import PlayerPickerModal from "@/components/PlayerPickerModal";
 import { useLockCountdown } from "@/hooks/useLockCountdown";
+import {
+  type SlotType,
+  SLOT_LABEL,
+  SLOT_BADGE,
+  SLOT_COLOR,
+  SLOT_TIER_LABEL,
+} from "@/types/slots";
 
-type SlotPosition = "G" | "F" | "FLEX";
+export type { SlotType };
 
-interface PickSlot {
-  position: SlotPosition;
+export interface PickSlot {
+  slotType: SlotType;
   player: Player | null;
 }
 
 const INITIAL_SLOTS: PickSlot[] = [
-  { position: "G", player: null },
-  { position: "F", player: null },
-  { position: "FLEX", player: null },
+  { slotType: "guard", player: null },
+  { slotType: "post", player: null },
+  { slotType: "flex", player: null },
 ];
-
-const POSITION_FULL: Record<SlotPosition, string> = {
-  G: "Guard",
-  F: "Forward",
-  FLEX: "Wild Card",
-};
-
-const SLOT_COLOR: Record<SlotPosition, string> = {
-  G: "#FF4D6D",
-  F: "#2C2A6E",
-  FLEX: "#FFD166",
-};
 
 export default function PicksScreen() {
   const colorScheme = useColorScheme();
@@ -104,7 +99,7 @@ export default function PicksScreen() {
 
   const { mutate: submit, isPending: submitting } = useMutation({
     mutationFn: () => {
-      const picks = slots.map((s, i) => {
+      const picks = slots.map((s) => {
         const playerTeam = s.player!.team;
         const game = slate!.games.find(
           (g) => g.homeTeam === playerTeam || g.awayTeam === playerTeam
@@ -112,7 +107,7 @@ export default function PicksScreen() {
         return {
           playerId: s.player!.id,
           gameId: game?.id ?? slate!.games[0]?.id ?? 0,
-          positionSlot: String(i),
+          positionSlot: s.slotType,
         };
       });
       return submitLineup({ userId: user!.userId, slateId: slate!.id, picks });
@@ -120,8 +115,12 @@ export default function PicksScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: getGetTodayLineupQueryKey({ userId: user!.userId }) });
     },
-    onError: () => {
-      Alert.alert("Couldn't submit", "Please try again.");
+    onError: (err: unknown) => {
+      const message =
+        err instanceof ApiError && err.data?.error
+          ? String(err.data.error)
+          : "Please try again.";
+      Alert.alert("Couldn't submit", message);
     },
   });
 
@@ -132,12 +131,15 @@ export default function PicksScreen() {
 
   const handleSelectPlayer = (player: Player) => {
     if (openSlotIdx === null) return;
-    setSlots((prev) =>
-      prev.map((s, i) =>
-        i === openSlotIdx ? { ...s, player } : s
-      )
-    );
-    setOpenSlotIdx(null);
+    // Capture index before async state update to avoid stale closure
+    const filledIdx = openSlotIdx;
+    setSlots((prev) => {
+      const updated = prev.map((s, i) => (i === filledIdx ? { ...s, player } : s));
+      // Auto-advance: find the next empty slot after the one just filled
+      const nextEmptyIdx = updated.findIndex((s, i) => i > filledIdx && s.player === null);
+      setOpenSlotIdx(nextEmptyIdx !== -1 ? nextEmptyIdx : null);
+      return updated;
+    });
   };
 
   const handleRemove = (idx: number) => {
@@ -194,22 +196,27 @@ export default function PicksScreen() {
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>YOUR LINEUP</Text>
         </View>
-        {existingLineup.picks.map((pick, i) => (
-          <View key={i} style={[styles.lockedSlot, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.posBadge, { backgroundColor: SLOT_COLOR[INITIAL_SLOTS[i]?.position ?? "G"] }]}>
-              <Text style={styles.posBadgeText}>{INITIAL_SLOTS[i]?.position ?? "?"}</Text>
-            </View>
-            <View style={styles.slotPlayerInfo}>
-              <Text style={[styles.slotPlayerName, { color: colors.text }]}>{pick.player?.name ?? "—"}</Text>
-              <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
-                {pick.player?.position} · {pick.player?.team}
+        {existingLineup.picks.map((pick, i) => {
+          const slotType = (pick.positionSlot as SlotType) ?? INITIAL_SLOTS[i]?.slotType ?? "guard";
+          const slotColor = SLOT_COLOR[slotType] ?? SLOT_COLOR.guard;
+          const slotBadge = SLOT_BADGE[slotType] ?? "?";
+          return (
+            <View key={i} style={[styles.lockedSlot, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[styles.posBadge, { backgroundColor: slotColor }]}>
+                <Text style={styles.posBadgeText}>{slotBadge}</Text>
+              </View>
+              <View style={styles.slotPlayerInfo}>
+                <Text style={[styles.slotPlayerName, { color: colors.text }]}>{pick.player?.name ?? "—"}</Text>
+                <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
+                  {pick.player?.position} · {pick.player?.team}
+                </Text>
+              </View>
+              <Text style={[styles.slotScore, { color: colors.text }]}>
+                {pick.fantasyScore !== null ? `${Number(pick.fantasyScore).toFixed(1)} pts` : "—"}
               </Text>
             </View>
-            <Text style={[styles.slotScore, { color: colors.text }]}>
-              {pick.fantasyScore !== null ? `${Number(pick.fantasyScore).toFixed(1)} pts` : "—"}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     );
   }
@@ -292,42 +299,62 @@ export default function PicksScreen() {
           <Text style={[styles.sectionHint, { color: colors.textSecondary }]}>Tap to pick a player</Text>
         </View>
 
-        {slots.map((slot, idx) => (
-          <TouchableOpacity
-            key={idx}
-            style={[styles.slot, { backgroundColor: colors.card, borderColor: slot.player ? Colors.primary : colors.border }]}
-            onPress={() => setOpenSlotIdx(idx)}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.posBadge, { backgroundColor: SLOT_COLOR[slot.position] }]}>
-              <Text style={styles.posBadgeText}>{slot.position}</Text>
-            </View>
+        {slots.map((slot, idx) => {
+          const slotColor = SLOT_COLOR[slot.slotType];
+          const isFocused = openSlotIdx === idx;
+          return (
+            <TouchableOpacity
+              key={idx}
+              style={[
+                styles.slot,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: slot.player
+                    ? slotColor
+                    : isFocused
+                    ? slotColor
+                    : colors.border,
+                },
+              ]}
+              onPress={() => setOpenSlotIdx(idx)}
+              activeOpacity={0.75}
+            >
+              <View style={[styles.posBadge, { backgroundColor: slotColor }]}>
+                <Text style={styles.posBadgeText}>{SLOT_BADGE[slot.slotType]}</Text>
+              </View>
 
-            {slot.player ? (
-              <>
-                <View style={styles.slotPlayerInfo}>
-                  <Text style={[styles.slotPlayerName, { color: colors.text }]}>{slot.player.name}</Text>
-                  <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
-                    {slot.player.position} · {slot.player.team}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={(e) => { e.stopPropagation(); handleRemove(idx); }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Feather name="x-circle" size={20} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Text style={[styles.slotEmpty, { color: colors.textSecondary }]}>
-                  Pick a {POSITION_FULL[slot.position]}
-                </Text>
-                <Feather name="plus-circle" size={20} color={Colors.primary} />
-              </>
-            )}
-          </TouchableOpacity>
-        ))}
+              {slot.player ? (
+                <>
+                  <View style={styles.slotPlayerInfo}>
+                    <Text style={[styles.slotPlayerName, { color: colors.text }]}>{slot.player.name}</Text>
+                    <Text style={[styles.slotPlayerMeta, { color: colors.textSecondary }]}>
+                      {slot.player.position} · {slot.player.team}
+                      {slot.player.tier != null ? ` · T${slot.player.tier}` : ""}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={(e) => { e.stopPropagation(); handleRemove(idx); }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Feather name="x-circle" size={20} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <View style={styles.emptySlotContent}>
+                    <Text style={[styles.slotEmpty, { color: colors.text }]}>
+                      {SLOT_LABEL[slot.slotType]}
+                    </Text>
+                    <Text style={[styles.slotTierRule, { color: slotColor }]}>
+                      {SLOT_TIER_LABEL[slot.slotType]}
+                    </Text>
+                  </View>
+                  <Feather name="plus-circle" size={20} color={slotColor} />
+                </>
+              )}
+            </TouchableOpacity>
+          );
+        })}
 
         <View style={[styles.scoringCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.scoringTitle, { color: colors.textSecondary }]}>SCORING GUIDE</Text>
@@ -377,7 +404,7 @@ export default function PicksScreen() {
       {openSlotIdx !== null && (
         <PlayerPickerModal
           visible
-          position={slots[openSlotIdx]!.position}
+          slotType={slots[openSlotIdx]!.slotType}
           selectedPlayerIds={selectedPlayerIds}
           todayTeams={todayTeams}
           onSelect={handleSelectPlayer}
@@ -466,7 +493,7 @@ const styles = StyleSheet.create({
   },
   posBadgeText: {
     color: "#FFFFFF",
-    fontSize: 13,
+    fontSize: 11,
     fontFamily: "Inter_700Bold",
   },
   slotPlayerInfo: { flex: 1 },
@@ -479,9 +506,16 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     marginTop: 1,
   },
-  slotEmpty: {
+  emptySlotContent: {
     flex: 1,
+    gap: 2,
+  },
+  slotEmpty: {
     fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  slotTierRule: {
+    fontSize: 11,
     fontFamily: "Inter_400Regular",
   },
   slotScore: {

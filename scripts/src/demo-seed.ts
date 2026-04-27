@@ -6,6 +6,7 @@ import {
   lineupPicksTable,
   lineupsTable,
   playerStatLinesTable,
+  playerTierAssignmentsTable,
   usersTable,
   leaderboardEntriesTable,
   leaguesTable,
@@ -117,6 +118,7 @@ async function demoSeed() {
   await db.delete(leaguesTable);
   await db.delete(slatesTable);
   await db.delete(gamesTable);
+  await db.delete(playerTierAssignmentsTable);
   await db.delete(playersTable);
 
   // Clear previous demo users (fake phone prefix +1555000000X)
@@ -128,6 +130,31 @@ async function demoSeed() {
   console.log(`   ✅ ${players.length} players`);
 
   const byName = new Map(players.map((p) => [p.name, p]));
+
+  // ── 2b. Seed tier assignments ─────────────────────────────────────────────
+  console.log("🏅 Seeding tier assignments...");
+  const tierMap: Record<string, number> = {
+    // T1 Elite
+    "Sabrina Ionescu": 1, "A'ja Wilson": 1, "Breanna Stewart": 1,
+    "Kelsey Plum": 1, "Caitlin Clark": 1,
+    // T2 Star
+    "Chelsea Gray": 2, "Courtney Vandersloot": 2, "Jackie Young": 2,
+    "Jonquel Jones": 2, "Alyssa Thomas": 2, "Aliyah Boston": 2,
+    "Arike Ogunbowale": 2, "Dearica Hamby": 2,
+    // T3 Starter – all others get T4 by default below
+    "Leonie Fiebich": 3, "Alysha Clark": 3, "Angel Reese": 3,
+    "Rhyne Howard": 3, "Marina Mabrey": 3, "Tiffany Hayes": 3,
+    "DiJonai Carrington": 3, "Kelsey Mitchell": 3,
+  };
+  const today2 = new Date().toISOString().split("T")[0];
+  const tierInserts = players.map((p) => ({
+    playerId: p.id,
+    tier: tierMap[p.name] ?? 4,
+    validFrom: today2,
+    validTo: null,
+  }));
+  await db.insert(playerTierAssignmentsTable).values(tierInserts);
+  console.log(`   ✅ ${tierInserts.length} tier assignments`);
 
   // ── 3. Create today's games ──────────────────────────────────────────────
   console.log("🏀 Creating games...");
@@ -269,7 +296,7 @@ async function demoSeed() {
         lineupId: lineup.id,
         playerId: player.id,
         gameId: game.id,
-        positionSlot: String(slotIdx),
+        positionSlot: ["guard", "post", "flex"][slotIdx] ?? "flex",
         fantasyScore: fs.toFixed(2),
       }))
     );

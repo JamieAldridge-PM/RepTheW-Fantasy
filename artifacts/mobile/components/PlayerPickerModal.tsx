@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { getGetPlayersQueryKey, getPlayers } from "@workspace/api-client-react";
 import type { Player } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -18,21 +18,29 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import PlayerProfileCard from "@/components/PlayerProfileCard";
+import { type SlotType, SLOT_LABEL, SLOT_COLOR, SLOT_TIER_LABEL } from "@/types/slots";
 
 interface PlayerPickerModalProps {
   visible: boolean;
-  position: "G" | "F" | "FLEX";
+  slotType: SlotType;
   selectedPlayerIds: number[];
   todayTeams?: string[];
   onSelect: (player: Player) => void;
   onClose: () => void;
 }
 
-const POSITION_LABELS: Record<string, string> = {
-  G: "Guard",
-  F: "Forward",
-  C: "Center",
-  FLEX: "Wild Card",
+const TIER_NAMES: Record<number, string> = {
+  1: "Elite",
+  2: "Star",
+  3: "Starter",
+  4: "Value",
+};
+
+const TIER_COLORS: Record<number, string> = {
+  1: "#DC2626",
+  2: "#EA580C",
+  3: "#2563EB",
+  4: "#6B7280",
 };
 
 const TEAM_COLORS: Record<string, string> = {
@@ -50,9 +58,21 @@ const TEAM_COLORS: Record<string, string> = {
   WAS: "#002B5C",
 };
 
+function isEligibleForSlot(player: Player, slotType: SlotType): boolean {
+  const tier = player.tier ?? 4;
+  if (slotType === "guard") {
+    return player.position === "G" && (tier === 1 || tier === 2);
+  }
+  if (slotType === "post") {
+    return (player.position === "F" || player.position === "C") && (tier === 1 || tier === 2);
+  }
+  // flex
+  return tier === 3 || tier === 4;
+}
+
 export default function PlayerPickerModal({
   visible,
-  position,
+  slotType,
   selectedPlayerIds,
   todayTeams,
   onSelect,
@@ -65,47 +85,100 @@ export default function PlayerPickerModal({
   const [search, setSearch] = useState("");
   const [profilePlayer, setProfilePlayer] = useState<Player | null>(null);
 
-  const positionFilter = position === "FLEX" ? undefined : position;
-  const teamsParam = todayTeams && todayTeams.length > 0 ? todayTeams.join(",") : undefined;
+  // Reset search and profile when the active slot changes (auto-advance)
+  useEffect(() => {
+    setSearch("");
+    setProfilePlayer(null);
+  }, [slotType]);
+
+  const todayTeamsSet = useMemo(
+    () => new Set(todayTeams ?? []),
+    [todayTeams]
+  );
 
   const { data: players = [], isLoading } = useQuery({
-    queryKey: getGetPlayersQueryKey({ position: positionFilter, teams: teamsParam }),
-    queryFn: () => getPlayers({ position: positionFilter, teams: teamsParam }),
+    queryKey: getGetPlayersQueryKey(),
+    queryFn: () => getPlayers(),
     enabled: visible,
   });
 
-  const filtered = useMemo(() => {
+  const { eligible, ineligible } = useMemo(() => {
     const q = search.toLowerCase().trim();
-    if (!q) return players;
-    return players.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.team.toLowerCase().includes(q)
-    );
-  }, [players, search]);
+    const filtered = q
+      ? players.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.team.toLowerCase().includes(q)
+        )
+      : players;
+
+    const elig: Player[] = [];
+    const inelig: Player[] = [];
+    for (const p of filtered) {
+      if (isEligibleForSlot(p, slotType)) {
+        elig.push(p);
+      } else {
+        inelig.push(p);
+      }
+    }
+    return { eligible: elig, ineligible: inelig };
+  }, [players, search, slotType]);
+
+  const sortedPlayers = useMemo(() => {
+    const posOrder = ["G", "F", "C"];
+    const sortFn = (a: Player, b: Player) =>
+      posOrder.indexOf(a.position) - posOrder.indexOf(b.position);
+    // Order: eligible+playing, eligible+no-game, ineligible
+    const eligPlaying = eligible.filter((p) => todayTeamsSet.size === 0 || todayTeamsSet.has(p.team));
+    const eligNoGame = eligible.filter((p) => todayTeamsSet.size > 0 && !todayTeamsSet.has(p.team));
+    return [
+      ...eligPlaying.sort(sortFn),
+      ...eligNoGame.sort(sortFn),
+      ...ineligible.sort(sortFn),
+    ];
+  }, [eligible, ineligible, todayTeamsSet]);
 
   const handleClose = () => {
     setSearch("");
     onClose();
   };
 
+  const slotColor = SLOT_COLOR[slotType];
+
   const renderPlayer = ({ item }: { item: Player }) => {
     const alreadyPicked = selectedPlayerIds.includes(item.id);
+    const eligibleForSlot = isEligibleForSlot(item, slotType);
+    const hasGameToday = todayTeamsSet.size === 0 || todayTeamsSet.has(item.team);
+    const disabled = alreadyPicked || !eligibleForSlot || !hasGameToday;
     const teamColor = TEAM_COLORS[item.team] ?? Colors.primary;
+    const tier = item.tier ?? 4;
+    const tierName = TIER_NAMES[tier] ?? "Value";
+    const tierColor = TIER_COLORS[tier] ?? "#6B7280";
+
+    let statusEl: React.ReactNode;
+    if (alreadyPicked) {
+      statusEl = <Text style={[styles.alreadyPicked, { color: colors.textSecondary }]}>Picked</Text>;
+    } else if (!hasGameToday) {
+      statusEl = <Text style={[styles.alreadyPicked, { color: colors.textSecondary }]}>No game</Text>;
+    } else if (!eligibleForSlot) {
+      statusEl = <Feather name="slash" size={18} color={colors.textSecondary} />;
+    } else {
+      statusEl = <Feather name="plus-circle" size={22} color={Colors.primary} />;
+    }
+
     return (
       <TouchableOpacity
         style={[
           styles.playerRow,
           { borderColor: colors.border },
-          alreadyPicked && { opacity: 0.4 },
+          disabled && { opacity: 0.35 },
         ]}
         onPress={() => {
-          if (!alreadyPicked) {
+          if (!disabled) {
             onSelect(item);
-            handleClose();
           }
         }}
-        disabled={alreadyPicked}
+        disabled={disabled}
         activeOpacity={0.7}
       >
         <View style={[styles.teamBadge, { backgroundColor: teamColor }]}>
@@ -117,7 +190,10 @@ export default function PlayerPickerModal({
             {item.position} · {item.team}
           </Text>
         </View>
-        <View style={styles.rowActions}>
+        <View style={styles.rowRight}>
+          <View style={[styles.tierBadge, { backgroundColor: tierColor + "20", borderColor: tierColor }]}>
+            <Text style={[styles.tierBadgeText, { color: tierColor }]}>T{tier} {tierName}</Text>
+          </View>
           <TouchableOpacity
             onPress={(e) => {
               e.stopPropagation();
@@ -128,11 +204,7 @@ export default function PlayerPickerModal({
           >
             <Feather name="info" size={18} color={colors.textSecondary} />
           </TouchableOpacity>
-          {alreadyPicked ? (
-            <Text style={[styles.alreadyPicked, { color: colors.textSecondary }]}>Picked</Text>
-          ) : (
-            <Feather name="plus-circle" size={22} color={Colors.primary} />
-          )}
+          {statusEl}
         </View>
       </TouchableOpacity>
     );
@@ -149,12 +221,21 @@ export default function PlayerPickerModal({
         <View style={[styles.container, { backgroundColor: colors.background }]}>
           <View style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
             <View style={styles.headerContent}>
-              <Text style={[styles.title, { color: colors.text }]}>
-                Pick a {POSITION_LABELS[position]}
-              </Text>
+              <View style={styles.headerLeft}>
+                <View style={[styles.slotDot, { backgroundColor: slotColor }]} />
+                <Text style={[styles.title, { color: colors.text }]}>
+                  Pick a {SLOT_LABEL[slotType]}
+                </Text>
+              </View>
               <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Feather name="x" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
+            </View>
+            <View style={[styles.tierRuleBar, { backgroundColor: slotColor + "18", borderColor: slotColor + "40" }]}>
+              <Feather name="shield" size={13} color={slotColor} />
+              <Text style={[styles.tierRuleText, { color: slotColor }]}>
+                {SLOT_TIER_LABEL[slotType]}
+              </Text>
             </View>
             <View style={[styles.searchWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Feather name="search" size={16} color={colors.textSecondary} />
@@ -177,7 +258,7 @@ export default function PlayerPickerModal({
             </View>
           ) : (
             <FlatList
-              data={filtered}
+              data={sortedPlayers}
               keyExtractor={(item) => String(item.id)}
               renderItem={renderPlayer}
               contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
@@ -217,16 +298,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
+    gap: 10,
   },
   headerContent: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  slotDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
   title: {
     fontSize: 20,
     fontFamily: "PlusJakartaSans_700Bold",
+  },
+  tierRuleBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  tierRuleText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
   },
   searchWrap: {
     flexDirection: "row",
@@ -245,9 +349,9 @@ const styles = StyleSheet.create({
   playerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 12,
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   teamBadge: {
     width: 44,
@@ -264,27 +368,37 @@ const styles = StyleSheet.create({
   },
   playerInfo: { flex: 1 },
   playerName: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
   },
   playerMeta: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_400Regular",
     marginTop: 2,
+  },
+  rowRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  tierBadge: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  tierBadgeText: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
   },
   alreadyPicked: {
     fontSize: 12,
     fontFamily: "Inter_500Medium",
   },
-  rowActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
   infoButton: {
     padding: 2,
   },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 78 },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 76 },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
   emptyWrap: { alignItems: "center", gap: 10, paddingTop: 60 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },

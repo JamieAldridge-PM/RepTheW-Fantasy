@@ -22,6 +22,13 @@
       "when": 1775866041056,
       "tag": "0002_cooing_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1776917594849,
+      "tag": "0003_player_tier_assignments",
+      "breakpoints": true
     }
   ]
 }

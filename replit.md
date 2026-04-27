@@ -39,14 +39,15 @@ artifacts-monorepo/
 └── package.json
 ```
 
-## Database Schema (14 tables)
+## Database Schema (15 tables)
 
 - **users** — id, username, email, favorite_teams
 - **players** — id, name, team, position, is_active (144 WNBA players seeded)
+- **player_tier_assignments** — id, player_id, tier (1–4), valid_from, valid_to (date-ranged tier assignments)
 - **games** — id, home_team, away_team, tip_off_at, locked_at, status (scheduled/live/final)
 - **slates** — id, game_date, game_ids[] (maps games to pick days)
 - **lineups** — id, user_id, slate_id, submitted_at, total_score (one per user per slate)
-- **lineup_picks** — id, lineup_id, player_id, game_id, position_slot, fantasy_score
+- **lineup_picks** — id, lineup_id, player_id, game_id, position_slot (guard/post/flex), fantasy_score
 - **player_stat_lines** — id, player_id, game_id, pts/reb/ast/stl/blk/tov, fantasy_score
 - **leagues** — id, name, created_by, invite_code (slug like wn-x4k9)
 - **league_members** — id, league_id, user_id, joined_at

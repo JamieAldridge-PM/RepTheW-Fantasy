@@ -15,7 +15,7 @@ import { computeFantasyScore } from "../lib/scoring";
 
 const router: IRouter = Router();
 
-const POSITION_SLOT_ORDER = ["G1", "G2", "F1", "F2", "C"];
+const POSITION_SLOT_ORDER = ["guard", "post", "flex"];
 
 function getToday(): string {
   return new Date().toISOString().split("T")[0];

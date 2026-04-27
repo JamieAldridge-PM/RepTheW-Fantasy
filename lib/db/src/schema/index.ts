@@ -1,5 +1,6 @@
 export * from "./users";
 export * from "./players";
+export * from "./player_tier_assignments";
 export * from "./games";
 export * from "./slates";
 export * from "./lineups";

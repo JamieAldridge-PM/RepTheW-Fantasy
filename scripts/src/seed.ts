@@ -6,6 +6,8 @@ import {
   lineupPicksTable,
   lineupsTable,
   playerStatLinesTable,
+  playerTierAssignmentsTable,
+  scoreEventsTable,
 } from "@workspace/db";
 
 // WNBA 2025 Teams and Rosters (representative players)
@@ -179,16 +181,96 @@ const wnbaRosters: { name: string; team: string; position: string }[] = [
   { name: "Alysha Clark", team: "WAS", position: "G" },
 ];
 
+// Tier assignments by player name:
+// T1 = Elite (top stars), T2 = Star (starters), T3 = Starter (rotation), T4 = Value (bench)
+const TIER_MAP: Record<string, number> = {
+  // T1 - Elite
+  "Caitlin Clark": 1,
+  "A'ja Wilson": 1,
+  "Sabrina Ionescu": 1,
+  "Breanna Stewart": 1,
+  "Napheesa Collier": 1,
+  "Arike Ogunbowale": 1,
+  "Diana Taurasi": 1,
+  "Kelsey Plum": 1,
+  "Angel Reese": 1,
+  "Alyssa Thomas": 1,
+  "Brittney Griner": 1,
+  "Jewell Loyd": 1,
+  "Rhyne Howard": 1,
+  "Elena Delle Donne": 1,
+  "Kahleah Copper": 1,
+
+  // T2 - Star
+  "Aliyah Boston": 2,
+  "Jackie Young": 2,
+  "Jonquel Jones": 2,
+  "DeWanna Bonner": 2,
+  "Kelsey Mitchell": 2,
+  "Kayla McBride": 2,
+  "Chelsea Gray": 2,
+  "Marina Mabrey": 2,
+  "Chennedy Carter": 2,
+  "Dearica Hamby": 2,
+  "Nneka Ogwumike": 2,
+  "Tina Charles": 2,
+  "Allisha Gray": 2,
+  "DiJonai Carrington": 2,
+  "Skylar Diggins-Smith": 2,
+  "NaLyssa Smith": 2,
+  "Ariel Atkins": 2,
+  "Gabby Williams": 2,
+  "Courtney Vandersloot": 2,
+  "Betnijah Laney": 2,
+
+  // T3 - Starter
+  "Tyasha Harris": 3,
+  "Courtney Williams": 3,
+  "Natasha Howard": 3,
+  "Lexie Hull": 3,
+  "Sophie Cunningham": 3,
+  "Natasha Cloud": 3,
+  "Ezi Magbegor": 3,
+  "Shakira Austin": 3,
+  "Teaira McCowan": 3,
+  "Jordan Horston": 3,
+  "Leonie Fiebich": 3,
+  "Brionna Jones": 3,
+  "Alanna Smith": 3,
+  "Isabelle Harrison": 3,
+  "Bridget Carleton": 3,
+  "Rebecca Allen": 3,
+  "Myisha Hines-Allen": 3,
+  "Kiana Williams": 3,
+  "Candace Parker": 3,
+  "Rickea Jackson": 3,
+  "Haley Jones": 3,
+  "Veronica Burton": 3,
+  "Diamond Miller": 3,
+  "Alysha Clark": 3,
+  "Kamilla Cardoso": 3,
+  "Tiffany Hayes": 3,
+  "Dorka Juhász": 3,
+  "Cheyenne Parker-Tyus": 3,
+  "Nyara Sabally": 3,
+  "Han Xu": 3,
+  "Stefanie Dolson": 3,
+
+  // T4 - Value (all others)
+};
+
 async function seed() {
   console.log("🌱 Seeding WNBA database...");
 
   // Truncate in FK-safe order (dependents first)
   console.log("Clearing existing data in FK-safe order...");
   await db.delete(lineupPicksTable);
+  await db.delete(scoreEventsTable);
   await db.delete(playerStatLinesTable);
   await db.delete(lineupsTable);
   await db.delete(slatesTable);
   await db.delete(gamesTable);
+  await db.delete(playerTierAssignmentsTable);
   await db.delete(playersTable);
 
   // Insert players
@@ -196,9 +278,23 @@ async function seed() {
   const players = await db.insert(playersTable).values(wnbaRosters).returning();
   console.log(`✅ Inserted ${players.length} players`);
 
+  // Seed tier assignments for the current week
+  const today = new Date();
+  const validFrom = today.toISOString().split("T")[0]!;
+  // Open-ended (no valid_to) - no expiry for now
+  const tierAssignments = players.map((player) => ({
+    playerId: player.id,
+    tier: TIER_MAP[player.name] ?? 4,
+    validFrom,
+    validTo: null,
+  }));
+
+  await db.insert(playerTierAssignmentsTable).values(tierAssignments);
+  console.log(`✅ Inserted ${tierAssignments.length} tier assignments`);
+
   // Create sample games for today and tomorrow
   const now = new Date();
-  const today = now.toISOString().split("T")[0];
+  const todayStr = now.toISOString().split("T")[0];
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000)
     .toISOString()
     .split("T")[0];
@@ -254,15 +350,15 @@ async function seed() {
   console.log(`✅ Created ${tomorrowGames.length} games for tomorrow`);
 
   // Create slates
-  const todaySlate = await db
+  await db
     .insert(slatesTable)
     .values({
-      gameDate: today,
+      gameDate: todayStr,
       gameIds: todayGames.map((g) => g.id),
     })
     .returning();
 
-  const tomorrowSlate = await db
+  await db
     .insert(slatesTable)
     .values({
       gameDate: tomorrow,
@@ -270,7 +366,7 @@ async function seed() {
     })
     .returning();
 
-  console.log(`✅ Created slates for ${today} and ${tomorrow}`);
+  console.log(`✅ Created slates for ${todayStr} and ${tomorrow}`);
   console.log("🎉 Seed complete!");
 }
 

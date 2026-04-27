@@ -1340,6 +1340,10 @@ components:
           type: string
         isActive:
           type: boolean
+        tier:
+          type: integer
+          nullable: true
+          description: Tier assignment (1=Elite, 2=Star, 3=Starter, 4=Value). Null if no active tier assigned.
       required:
         - id
         - name
@@ -1451,8 +1455,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PickRequest"
-          minItems: 5
-          maxItems: 5
+          minItems: 3
+          maxItems: 3
       required:
         - userId
         - slateId
@@ -1467,6 +1471,10 @@ components:
           type: integer
         positionSlot:
           type: string
+          enum:
+            - guard
+            - post
+            - flex
       required:
         - playerId
         - gameId
