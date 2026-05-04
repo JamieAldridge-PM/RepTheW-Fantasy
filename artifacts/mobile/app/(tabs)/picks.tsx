@@ -266,7 +266,7 @@ export default function PicksScreen() {
     <>
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
-        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 160 : 140 }}
+        contentContainerStyle={{ paddingTop: topPadding + 16, paddingBottom: Platform.OS === "web" ? 160 : insets.bottom + 141 }}
       >
         <View style={styles.header}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>My Picks</Text>
@@ -381,7 +381,7 @@ export default function PicksScreen() {
         </View>
       </ScrollView>
 
-      <View style={[styles.submitBar, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: insets.bottom + 12, bottom: Platform.OS === "web" ? 84 : 0 }]}>
+      <View style={[styles.submitBar, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 12, bottom: Platform.OS === "web" ? 84 : insets.bottom + 49 }]}>
         <TouchableOpacity
           style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
           onPress={handleSubmit}
