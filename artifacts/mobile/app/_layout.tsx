@@ -13,7 +13,7 @@ import { SansitaSwashed_700Bold } from "@expo-google-fonts/sansita-swashed";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -28,36 +28,50 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+type TargetRoute = "/onboarding" | "/onboarding/team" | "/(tabs)";
+
+function getTargetRoute(
+  user: ReturnType<typeof useUser>["user"],
+  isLoading: boolean
+): TargetRoute | null {
+  if (isLoading) return null;
+  if (!user) return "/onboarding";
+  if (!user.favoriteTeam) return "/onboarding/team";
+  return "/(tabs)";
+}
+
+function isAlreadyOnTarget(segments: string[], target: TargetRoute): boolean {
+  if (target === "/(tabs)") return segments[0] === "(tabs)";
+  if (target === "/onboarding/team")
+    return segments[0] === "onboarding" && segments[1] === "team";
+  if (target === "/onboarding")
+    return segments[0] === "onboarding" && segments[1] !== "team";
+  return false;
+}
+
 export function RootLayoutNav() {
   const { user, isLoading } = useUser();
   const segments = useSegments();
   const router = useRouter();
+  const lastDispatchedRoute = useRef<TargetRoute | null>(null);
 
-  const inOnboarding = segments[0] === "onboarding";
-  const onboardingSubpage = segments[1] as string | undefined;
+  const targetRoute = getTargetRoute(user, isLoading);
+  const alreadyOnTarget =
+    targetRoute !== null && isAlreadyOnTarget(segments, targetRoute);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (!user && !inOnboarding) {
-      router.replace("/onboarding");
-    } else if (!user && inOnboarding && onboardingSubpage === "team") {
-      router.replace("/onboarding");
-    } else if (user && !user.favoriteTeam && !inOnboarding) {
-      router.replace("/onboarding/team" as never);
-    } else if (user && user.favoriteTeam && inOnboarding) {
-      router.replace("/(tabs)");
+    if (targetRoute === null) return;
+    if (alreadyOnTarget) {
+      lastDispatchedRoute.current = null;
+      return;
     }
-  }, [user, isLoading, inOnboarding, onboardingSubpage]);
+    if (lastDispatchedRoute.current === targetRoute) return;
+    lastDispatchedRoute.current = targetRoute;
+    router.replace(targetRoute as never);
+  }, [targetRoute, alreadyOnTarget]);
 
   if (isLoading) return null;
-
-  const redirectPending =
-    (!user && !inOnboarding) ||
-    (!user && inOnboarding && onboardingSubpage === "team") ||
-    (!!user && !user.favoriteTeam && !inOnboarding) ||
-    (!!user && !!user.favoriteTeam && inOnboarding);
-
-  if (redirectPending) return null;
+  if (targetRoute !== null && !alreadyOnTarget) return null;
 
   return (
     <Stack screenOptions={{ headerBackTitle: "Back" }}>
