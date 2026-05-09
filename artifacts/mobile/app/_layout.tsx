@@ -11,6 +11,7 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { SansitaSwashed_700Bold } from "@expo-google-fonts/sansita-swashed";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { reloadAppAsync } from "expo";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef } from "react";
@@ -20,6 +21,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { setBaseUrl } from "@workspace/api-client-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { ErrorFallback } from "@/components/ErrorFallback";
 import { UserProvider, useUser } from "@/contexts/UserContext";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -97,9 +99,21 @@ export default function RootLayout() {
     if (fontsLoaded || fontError) {
       SplashScreen.hideAsync();
     }
+    if (fontError) {
+      // TODO: captureException(fontError) — wire up once error tracking (e.g. Sentry) is added
+      console.error("[RootLayout] Font load failed:", fontError);
+    }
   }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) return null;
+
+  if (fontError) {
+    return (
+      <SafeAreaProvider>
+        <ErrorFallback error={fontError} resetError={reloadAppAsync} />
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>
