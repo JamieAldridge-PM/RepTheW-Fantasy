@@ -10,8 +10,7 @@ jest.mock("expo-splash-screen", () => ({
 
 jest.mock("expo-router", () => {
   const Screen = () => null;
-  const Stack = ({ children }: { children?: React.ReactNode }) =>
-    children as any;
+  const Stack = (_props: { children?: React.ReactNode }) => null;
   Stack.Screen = Screen;
   return {
     useRouter: jest.fn(),
