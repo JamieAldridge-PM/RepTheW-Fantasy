@@ -1,0 +1,73 @@
+uploads = []
+
+[[generated]]
+id = "pP2JOyFWVCnoJQN8--B6b"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-a-icon.png"
+type = "image"
+title = "concept A badge shield icon"
+
+[[generated]]
+id = "_3aBIruWMQNkYoy1tnSoZ"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-a-logo.png"
+type = "image"
+title = "concept A badge wordmark logo"
+
+[[generated]]
+id = "KOsbkYA8MZpV6ogXPTHQh"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-b-icon.png"
+type = "image"
+title = "concept B court signal icon"
+
+[[generated]]
+id = "zpfwYXDiBp8fFxL2puNOO"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-b-logo.png"
+type = "image"
+title = "concept B court signal wordmark"
+
+[[generated]]
+id = "UzQMjCmp3hmwTiIXscqYA"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-c-icon.png"
+type = "image"
+title = "concept C rep her icon"
+
+[[generated]]
+id = "foGd-C_7jFfMStNcSpbDs"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-c-logo.png"
+type = "image"
+title = "concept C rep her wordmark"
+
+[[outputs]]
+id = "dZEB8isKqp_vAnZ4xwvkG"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-a-icon.png"
+type = "image"
+title = "Concept A — The W Badge (Icon)"
+
+[[outputs]]
+id = "kB7ipRfPAfkiDDq6RGit3"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-a-logo.png"
+type = "image"
+title = "Concept A — The W Badge (Wordmark: RepTheW)"
+
+[[outputs]]
+id = "8pfoGKsL6E0WyHZ9e0rT2"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-b-icon.png"
+type = "image"
+title = "Concept B — Court Signal (Icon)"
+
+[[outputs]]
+id = "9YOQfv6ngj7UaGm96ufV_"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-b-logo.png"
+type = "image"
+title = "Concept B — Court Signal (Wordmark: Rep The W)"
+
+[[outputs]]
+id = "fixpafghZBvgblkjTaZjS"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-c-icon.png"
+type = "image"
+title = "Concept C — Rep Her (Icon)"
+
+[[outputs]]
+id = "ci4bOklKP0V3yKPg98Sah"
+uri = "file://artifacts/mobile/assets/brand-concepts/concept-c-logo.png"
+type = "image"
+title = "Concept C — Rep Her (Wordmark: rep the W)"
