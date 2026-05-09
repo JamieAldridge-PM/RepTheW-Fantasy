@@ -11,7 +11,11 @@ import {
   gamesTable,
 } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
-import { generateAndStoreSchedule } from "../lib/roundRobin.js";
+import {
+  generateAndStoreSchedule,
+  handleMemberLeave,
+} from "../lib/roundRobinScheduler";
+import { requireAuth } from "../lib/auth";
 
 function generateInviteCode(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -55,6 +59,9 @@ router.post("/leagues", async (req, res): Promise<void> => {
       .insert(leagueMembersTable)
       .values({ leagueId: league[0].id, userId });
 
+    // Single-member league — no matchups to schedule yet. This is a no-op
+    // (generateAndStoreSchedule returns early for < 2 members) but we call it
+    // so the schedule table is in a clean state for this league.
     await generateAndStoreSchedule(league[0].id, [userId]);
 
     const memberCount = 1;
@@ -155,12 +162,89 @@ router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
       .from(leagueMembersTable)
       .where(eq(leagueMembersTable.leagueId, league.id));
 
-    const allMemberIds = members.map((m) => m.userId);
-    await generateAndStoreSchedule(league.id, allMemberIds);
+    const memberIds = members.map((m) => m.userId);
+
+    // Regenerate the full schedule with the updated roster. Awaited so the
+    // response is only sent after the schedule is in a consistent state.
+    await generateAndStoreSchedule(league.id, memberIds);
 
     res.json({ ...league, memberCount: members.length });
   } catch (err) {
     req.log.error({ err }, "Failed to join league");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * Remove a member from a league.
+ * Requires a valid Bearer JWT — the authenticated user must be either the
+ * member being removed (self-removal) or the league creator.
+ */
+router.delete("/leagues/:leagueId/members/:userId", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string);
+    const userId = parseInt(req.params.userId as string);
+
+    if (isNaN(leagueId) || isNaN(userId)) {
+      res.status(400).json({ error: "Invalid leagueId or userId" });
+      return;
+    }
+
+    // Identity comes from the verified JWT, not the request body
+    const requestingUserId = req.user!.userId;
+
+    // Load the league to check ownership
+    const leagueRows = await db
+      .select()
+      .from(leaguesTable)
+      .where(eq(leaguesTable.id, leagueId));
+
+    if (leagueRows.length === 0) {
+      res.status(404).json({ error: "League not found" });
+      return;
+    }
+
+    const league = leagueRows[0];
+
+    // Authorization: requester must be the user being removed or the league creator
+    const isSelf = requestingUserId === userId;
+    const isOwner = requestingUserId === league.createdBy;
+    if (!isSelf && !isOwner) {
+      res.status(403).json({ error: "Not authorised to remove this member" });
+      return;
+    }
+
+    const membersBefore = await db
+      .select()
+      .from(leagueMembersTable)
+      .where(eq(leagueMembersTable.leagueId, leagueId));
+
+    const isMember = membersBefore.some((m) => m.userId === userId);
+    if (!isMember) {
+      res.status(404).json({ error: "User is not a member of this league" });
+      return;
+    }
+
+    await db
+      .delete(leagueMembersTable)
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.userId, userId)
+        )
+      );
+
+    const remainingMemberIds = membersBefore
+      .filter((m) => m.userId !== userId)
+      .map((m) => m.userId);
+
+    // Void or regenerate unplayed rounds. Awaited so response is only sent
+    // after schedule is in a consistent state.
+    await handleMemberLeave(leagueId, userId, remainingMemberIds);
+
+    res.json({ leagueId, userId, remainingMembers: remainingMemberIds.length });
+  } catch (err) {
+    req.log.error({ err }, "Failed to remove league member");
     res.status(500).json({ error: "Internal server error" });
   }
 });
