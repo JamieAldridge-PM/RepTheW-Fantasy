@@ -32,7 +32,12 @@ export interface User {
   authProviderId?: string | null;
   favoriteTeam?: string | null;
   favoriteTeams: string[];
+  globalOptIn: boolean;
   createdAt: string;
+}
+
+export interface UpdateGlobalOptInRequest {
+  optIn: boolean;
 }
 
 export interface AuthResponse {

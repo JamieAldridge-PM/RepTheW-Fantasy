@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -19,6 +20,7 @@ import {
   useGetProfileStats,
   useGetLineupHistory,
   useGetMyFuturesPicks,
+  useUpdateGlobalOptIn,
 } from "@workspace/api-client-react";
 import { MiniSparkline } from "@/components/MiniSparkline";
 
@@ -46,7 +48,10 @@ export default function ProfileScreen() {
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
-  const { user, logout } = useUser();
+  const { user, logout, updateGlobalOptIn } = useUser();
+
+  const [optInPending, setOptInPending] = useState(false);
+  const { mutate: patchOptIn } = useUpdateGlobalOptIn();
 
   const { data: profileStats, isLoading: statsLoading } = useGetProfileStats(
     user?.userId ?? 0,
@@ -61,6 +66,22 @@ export default function ProfileScreen() {
   const { data: myFuturesPicks, isLoading: futuresPicksLoading } = useGetMyFuturesPicks({
     query: { enabled: !!user },
   });
+
+  const handleOptInToggle = (value: boolean) => {
+    setOptInPending(true);
+    patchOptIn(
+      { data: { optIn: value } },
+      {
+        onSuccess: (updated) => {
+          updateGlobalOptIn(updated.globalOptIn);
+        },
+        onError: () => {
+          Alert.alert("Error", "Could not update your global pool setting. Please try again.");
+        },
+        onSettled: () => setOptInPending(false),
+      }
+    );
+  };
 
   const initial = user?.username?.[0]?.toUpperCase() ?? "?";
 
@@ -319,8 +340,28 @@ export default function ProfileScreen() {
         )}
       </View>
 
+      <View style={[styles.settingsRow, { borderColor: colors.border }]}>
+        <Feather name="globe" size={18} color={colors.text} />
+        <View style={styles.settingsRowText}>
+          <Text style={[styles.settingsText, { color: colors.text }]}>Enter global pool each slate</Text>
+          <Text style={[styles.settingsSubText, { color: colors.textSecondary }]}>
+            {user?.globalOptIn ?? true ? "You'll compete globally when you submit a lineup" : "You won't enter the ranked global pool"}
+          </Text>
+        </View>
+        {optInPending ? (
+          <ActivityIndicator size="small" color={Colors.primary} />
+        ) : (
+          <Switch
+            value={user?.globalOptIn ?? true}
+            onValueChange={handleOptInToggle}
+            trackColor={{ false: colors.border, true: Colors.primary }}
+            thumbColor="#FFFFFF"
+          />
+        )}
+      </View>
+
       <TouchableOpacity
-        style={[styles.settingsRow, { borderColor: colors.border }]}
+        style={[styles.settingsRow, { borderColor: colors.border, borderTopWidth: 0 }]}
         onPress={handleLogout}
       >
         <Feather name="log-out" size={18} color={Colors.primary} />
@@ -502,10 +543,17 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderTopWidth: 1,
   },
-  settingsText: {
+  settingsRowText: {
     flex: 1,
+    gap: 2,
+  },
+  settingsText: {
     fontSize: 16,
     fontFamily: "Inter_500Medium",
+  },
+  settingsSubText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
   },
   futuresList: {
     borderRadius: 16,

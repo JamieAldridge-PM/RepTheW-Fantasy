@@ -13,6 +13,7 @@ export interface UserSession {
   userId: number;
   username: string;
   favoriteTeam: string | null;
+  globalOptIn: boolean;
   token: string;
 }
 
@@ -21,6 +22,7 @@ interface UserContextValue {
   isLoading: boolean;
   loginWithToken: (token: string, apiUser: User) => Promise<void>;
   updateFavoriteTeam: (team: string) => void;
+  updateGlobalOptIn: (optIn: boolean) => void;
   logout: () => Promise<void>;
 }
 
@@ -50,6 +52,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       userId: apiUser.id,
       username: apiUser.username,
       favoriteTeam: apiUser.favoriteTeam ?? null,
+      globalOptIn: apiUser.globalOptIn ?? true,
       token,
     };
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session));
@@ -66,6 +69,15 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const updateGlobalOptIn = useCallback((optIn: boolean) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, globalOptIn: optIn };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     await AsyncStorage.removeItem(STORAGE_KEY);
     setAuthTokenGetter(null);
@@ -73,7 +85,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <UserContext.Provider value={{ user, isLoading, loginWithToken, updateFavoriteTeam, logout }}>
+    <UserContext.Provider value={{ user, isLoading, loginWithToken, updateFavoriteTeam, updateGlobalOptIn, logout }}>
       {children}
     </UserContext.Provider>
   );

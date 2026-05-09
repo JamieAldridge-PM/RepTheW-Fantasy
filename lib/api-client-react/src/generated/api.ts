@@ -65,6 +65,7 @@ import type {
   SlateWithGames,
   SubmitLineupRequest,
   UpdateGameRequest,
+  UpdateGlobalOptInRequest,
   UpdatePlayerRequest,
   UpdateSlateRequest,
   UpdateStatsRequest,
@@ -658,6 +659,91 @@ export const useSetFavoriteTeam = <
   TContext
 > => {
   return useMutation(getSetFavoriteTeamMutationOptions(options));
+};
+
+/**
+ * @summary Update the current user's global pool opt-in setting
+ */
+export const getUpdateGlobalOptInUrl = () => {
+  return `/api/users/me/global-opt-in`;
+};
+
+export const updateGlobalOptIn = async (
+  updateGlobalOptInRequest: UpdateGlobalOptInRequest,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getUpdateGlobalOptInUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateGlobalOptInRequest),
+  });
+};
+
+export const getUpdateGlobalOptInMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateGlobalOptIn>>,
+    TError,
+    { data: BodyType<UpdateGlobalOptInRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateGlobalOptIn>>,
+  TError,
+  { data: BodyType<UpdateGlobalOptInRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateGlobalOptIn"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateGlobalOptIn>>,
+    { data: BodyType<UpdateGlobalOptInRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+    return updateGlobalOptIn(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateGlobalOptInMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateGlobalOptIn>>
+>;
+export type UpdateGlobalOptInMutationBody = BodyType<UpdateGlobalOptInRequest>;
+export type UpdateGlobalOptInMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update the current user's global pool opt-in setting
+ */
+export const useUpdateGlobalOptIn = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateGlobalOptIn>>,
+    TError,
+    { data: BodyType<UpdateGlobalOptInRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateGlobalOptIn>>,
+  TError,
+  { data: BodyType<UpdateGlobalOptInRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateGlobalOptInMutationOptions(options));
 };
 
 /**

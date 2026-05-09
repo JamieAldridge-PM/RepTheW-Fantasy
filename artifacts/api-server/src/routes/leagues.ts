@@ -11,6 +11,7 @@ import {
   gamesTable,
 } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
+import { generateAndStoreSchedule } from "../lib/roundRobin.js";
 
 function generateInviteCode(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -53,6 +54,8 @@ router.post("/leagues", async (req, res): Promise<void> => {
     await db
       .insert(leagueMembersTable)
       .values({ leagueId: league[0].id, userId });
+
+    await generateAndStoreSchedule(league[0].id, [userId]);
 
     const memberCount = 1;
     res.status(201).json({ ...league[0], memberCount });
@@ -151,6 +154,9 @@ router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
       .select()
       .from(leagueMembersTable)
       .where(eq(leagueMembersTable.leagueId, league.id));
+
+    const allMemberIds = members.map((m) => m.userId);
+    await generateAndStoreSchedule(league.id, allMemberIds);
 
     res.json({ ...league, memberCount: members.length });
   } catch (err) {

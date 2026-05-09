@@ -60,6 +60,33 @@ router.get("/users/me", requireAuth, async (req, res): Promise<void> => {
   }
 });
 
+router.patch("/users/me/global-opt-in", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const { optIn } = req.body as { optIn?: boolean };
+
+    if (typeof optIn !== "boolean") {
+      res.status(400).json({ error: "optIn (boolean) is required" });
+      return;
+    }
+
+    const updated = await db
+      .update(usersTable)
+      .set({ globalOptIn: optIn })
+      .where(eq(usersTable.id, req.user!.userId))
+      .returning();
+
+    if (updated.length === 0) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    res.json(updated[0]);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update global opt-in");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.post("/users/me/team", requireAuth, async (req, res): Promise<void> => {
   try {
     const { favoriteTeam } = req.body as { favoriteTeam?: string };

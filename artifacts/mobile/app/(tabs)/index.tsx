@@ -242,6 +242,34 @@ export default function HomeScreen() {
             </View>
           )}
 
+          {(() => {
+            const optedIn = user?.globalOptIn ?? true;
+            const poolLabel = !optedIn
+              ? "Not in global pool"
+              : hasPicked
+              ? "In global pool"
+              : "Submit a lineup to enter the global pool";
+            const poolIcon = !optedIn ? "x-circle" : hasPicked ? "check-circle" : "clock";
+            const poolColor = !optedIn
+              ? colors.textSecondary
+              : hasPicked
+              ? "#22C55E"
+              : colors.textSecondary;
+            return (
+              <TouchableOpacity
+                style={[styles.poolBadge, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => !optedIn && router.push("/(tabs)/profile")}
+                activeOpacity={optedIn ? 1 : 0.7}
+              >
+                <Feather name={poolIcon} size={13} color={poolColor} />
+                <Text style={[styles.poolBadgeText, { color: poolColor }]}>{poolLabel}</Text>
+                {!optedIn && (
+                  <Text style={[styles.poolBadgeAction, { color: Colors.primary }]}>Tap to join →</Text>
+                )}
+              </TouchableOpacity>
+            );
+          })()}
+
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
               {slate.games.length} GAME{slate.games.length !== 1 ? "S" : ""} ON THE SLATE
@@ -488,5 +516,25 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
+  },
+  poolBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginHorizontal: 20,
+    marginBottom: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  poolBadgeText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  poolBadgeAction: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
   },
 });
