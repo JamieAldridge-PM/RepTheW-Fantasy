@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, jsonb, uniqueIndex, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, jsonb, boolean, uniqueIndex, check } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -17,6 +17,7 @@ export const usersTable = pgTable(
     authProviderId: text("auth_provider_id"),
     favoriteTeam: text("favorite_team"),
     favoriteTeams: jsonb("favorite_teams").$type<string[]>().default([]),
+    globalOptIn: boolean("global_opt_in").notNull().default(true),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [

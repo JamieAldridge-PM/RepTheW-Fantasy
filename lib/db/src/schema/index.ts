@@ -14,3 +14,8 @@ export * from "./futures_markets";
 export * from "./futures_candidates";
 export * from "./futures_odds_snapshots";
 export * from "./user_futures_picks";
+export * from "./game_sessions";
+export * from "./game_session_entries";
+export * from "./league_matchup_schedules";
+export * from "./h2h_results";
+export * from "./league_standings";
