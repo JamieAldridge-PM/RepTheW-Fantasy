@@ -21,6 +21,21 @@ function getWeekOf(dateStr: string): string {
   return monday.toISOString().split("T")[0];
 }
 
+export function computeDenseRanks(scores: number[]): number[] {
+  const sorted = [...scores].sort((a, b) => b - a);
+  const rankMap = new Map<number, number>();
+  let rank = 0;
+  let prev: number | null = null;
+  for (const score of sorted) {
+    if (prev === null || score < prev) {
+      rank++;
+      prev = score;
+    }
+    if (!rankMap.has(score)) rankMap.set(score, rank);
+  }
+  return scores.map((s) => rankMap.get(s) ?? rank);
+}
+
 function computeStreak(results: Array<"win" | "loss">): number {
   if (results.length === 0) return 0;
   const last = results[results.length - 1];
@@ -113,16 +128,9 @@ export async function runResolutionJob(slateId: number): Promise<{
       .filter((e) => !e.isBye && e.finalScore != null)
       .sort((a, b) => parseFloat(b.finalScore!) - parseFloat(a.finalScore!));
 
-    let currentRank = 1;
-    let prevScore: number | null = null;
-    const rankedEntries = globalEntries.map((e, idx) => {
-      const score = parseFloat(e.finalScore!);
-      if (prevScore === null || score < prevScore) {
-        currentRank = idx + 1;
-        prevScore = score;
-      }
-      return { ...e, rank: currentRank };
-    });
+    const scores = globalEntries.map((e) => parseFloat(e.finalScore!));
+    const ranks = computeDenseRanks(scores);
+    const rankedEntries = globalEntries.map((e, i) => ({ ...e, rank: ranks[i] }));
 
     for (const entry of rankedEntries) {
       await db

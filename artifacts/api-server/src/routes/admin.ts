@@ -13,8 +13,8 @@ import {
   leaguesTable,
   leagueMembersTable,
 } from "@workspace/db";
-import { runLockJob } from "../lib/slateLockJob";
 import { runResolutionJob } from "../lib/slateResolutionJob";
+import { runLockJob } from "../lib/lockJob";
 import { eq, and, inArray } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
 import { upsertStatLines } from "../lib/upsertStatLines";
@@ -28,7 +28,6 @@ import {
 } from "../lib/balldontlie";
 import { scoreStatLine } from "../lib/scoring";
 import type { StatInput, ScoringEvent } from "../lib/scoring";
-import { runLockJob } from "../lib/lockJob";
 
 const router: IRouter = Router();
 
