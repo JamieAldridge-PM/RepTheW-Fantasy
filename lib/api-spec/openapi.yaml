@@ -233,6 +233,44 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /users/me/global-opt-in:
+    patch:
+      operationId: updateGlobalOptIn
+      tags: [users]
+      summary: Update the current user's global opt-in preference
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGlobalOptInRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /users:
     post:
       operationId: createUser
@@ -961,6 +999,121 @@ paths:
               schema:
                 $ref: "#/components/schemas/LeagueWithMembers"
 
+  /leagues/{leagueId}/matchup/current:
+    get:
+      operationId: getLeagueCurrentMatchup
+      tags: [leagues]
+      summary: Get the current matchup for the authenticated user within a league
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: Current matchup status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeagueCurrentMatchup"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a member of this league
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /leagues/{leagueId}/standings:
+    get:
+      operationId: getLeagueStandings
+      tags: [leagues]
+      summary: Get season standings for all members in a league
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: League standings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeagueStanding"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a member of this league
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /leagues/{leagueId}/results:
+    get:
+      operationId: getLeagueResults
+      tags: [leagues]
+      summary: Get H2H result history for the authenticated user in a league
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+          description: "Bearer <token>"
+      responses:
+        "200":
+          description: H2H result history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeagueH2HResult"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a member of this league
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /live/opponents:
     get:
       operationId: getLiveOpponents
@@ -1235,6 +1388,9 @@ components:
           type: array
           items:
             type: string
+        globalOptIn:
+          type: boolean
+          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -1243,6 +1399,14 @@ components:
         - username
         - favoriteTeams
         - createdAt
+
+    UpdateGlobalOptInRequest:
+      type: object
+      properties:
+        optIn:
+          type: boolean
+      required:
+        - optIn
 
     AuthResponse:
       type: object
@@ -1798,6 +1962,104 @@ components:
         - userId
         - username
         - joinedAt
+
+    LeagueCurrentMatchup:
+      type: object
+      properties:
+        roundNumber:
+          type: integer
+        state:
+          type: string
+          enum: [bye, entering, not_entered, live, final, no_matchup]
+        result:
+          type: string
+          enum: [win, loss, bye, forfeit_win, double_no_show]
+          nullable: true
+        myScore:
+          type: number
+          nullable: true
+        opponentScore:
+          type: number
+          nullable: true
+        opponent:
+          type: object
+          nullable: true
+          properties:
+            userId:
+              type: integer
+            username:
+              type: string
+          required:
+            - userId
+            - username
+        isForfeit:
+          type: boolean
+          nullable: true
+        slateIsLive:
+          type: boolean
+          nullable: true
+      required:
+        - roundNumber
+        - state
+
+    LeagueStanding:
+      type: object
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        wins:
+          type: integer
+        losses:
+          type: integer
+        byes:
+          type: integer
+        forfeitsReceived:
+          type: integer
+        totalScore:
+          type: string
+        currentStreak:
+          type: integer
+      required:
+        - userId
+        - username
+        - wins
+        - losses
+        - byes
+        - forfeitsReceived
+        - totalScore
+        - currentStreak
+
+    LeagueH2HResult:
+      type: object
+      properties:
+        roundNumber:
+          type: integer
+        slateDate:
+          type: string
+          nullable: true
+        opponentId:
+          type: integer
+          nullable: true
+        opponentUsername:
+          type: string
+          nullable: true
+        myScore:
+          type: string
+          nullable: true
+        opponentScore:
+          type: string
+          nullable: true
+        result:
+          type: string
+          enum: [win, loss, bye, forfeit_win, double_no_show]
+        isForfeit:
+          type: boolean
+      required:
+        - roundNumber
+        - result
+        - isForfeit
 
     CreateLeagueRequest:
       type: object

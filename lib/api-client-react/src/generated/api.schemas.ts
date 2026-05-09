@@ -32,7 +32,7 @@ export interface User {
   authProviderId?: string | null;
   favoriteTeam?: string | null;
   favoriteTeams: string[];
-  globalOptIn: boolean;
+  globalOptIn?: boolean | null;
   createdAt: string;
 }
 
@@ -285,6 +285,79 @@ export interface LeagueWithMembers {
   inviteCode: string;
   createdAt: string;
   members: LeagueMember[];
+}
+
+export type LeagueCurrentMatchupState =
+  (typeof LeagueCurrentMatchupState)[keyof typeof LeagueCurrentMatchupState];
+
+export const LeagueCurrentMatchupState = {
+  bye: "bye",
+  entering: "entering",
+  not_entered: "not_entered",
+  live: "live",
+  final: "final",
+  no_matchup: "no_matchup",
+} as const;
+
+export type LeagueCurrentMatchupResult =
+  | (typeof LeagueCurrentMatchupResult)[keyof typeof LeagueCurrentMatchupResult]
+  | null;
+
+export const LeagueCurrentMatchupResult = {
+  win: "win",
+  loss: "loss",
+  bye: "bye",
+  forfeit_win: "forfeit_win",
+  double_no_show: "double_no_show",
+} as const;
+
+export type LeagueCurrentMatchupOpponent = {
+  userId: number;
+  username: string;
+} | null;
+
+export interface LeagueCurrentMatchup {
+  roundNumber: number;
+  state: LeagueCurrentMatchupState;
+  result?: LeagueCurrentMatchupResult;
+  myScore?: number | null;
+  opponentScore?: number | null;
+  opponent?: LeagueCurrentMatchupOpponent;
+  isForfeit?: boolean | null;
+  slateIsLive?: boolean | null;
+}
+
+export interface LeagueStanding {
+  userId: number;
+  username: string;
+  wins: number;
+  losses: number;
+  byes: number;
+  forfeitsReceived: number;
+  totalScore: string;
+  currentStreak: number;
+}
+
+export type LeagueH2HResultResult =
+  (typeof LeagueH2HResultResult)[keyof typeof LeagueH2HResultResult];
+
+export const LeagueH2HResultResult = {
+  win: "win",
+  loss: "loss",
+  bye: "bye",
+  forfeit_win: "forfeit_win",
+  double_no_show: "double_no_show",
+} as const;
+
+export interface LeagueH2HResult {
+  roundNumber: number;
+  slateDate?: string | null;
+  opponentId?: number | null;
+  opponentUsername?: string | null;
+  myScore?: string | null;
+  opponentScore?: string | null;
+  result: LeagueH2HResultResult;
+  isForfeit: boolean;
 }
 
 export interface CreateLeagueRequest {

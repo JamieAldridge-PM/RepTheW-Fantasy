@@ -48,7 +48,10 @@ import type {
   JoinLeagueRequest,
   LeaderboardEntry,
   League,
+  LeagueCurrentMatchup,
   LeagueDayPicks,
+  LeagueH2HResult,
+  LeagueStanding,
   LeagueWithMembers,
   Lineup,
   LineupHistoryEntry,
@@ -662,7 +665,7 @@ export const useSetFavoriteTeam = <
 };
 
 /**
- * @summary Update the current user's global pool opt-in setting
+ * @summary Update the current user's global opt-in preference
  */
 export const getUpdateGlobalOptInUrl = () => {
   return `/api/users/me/global-opt-in`;
@@ -711,6 +714,7 @@ export const getUpdateGlobalOptInMutationOptions = <
     { data: BodyType<UpdateGlobalOptInRequest> }
   > = (props) => {
     const { data } = props ?? {};
+
     return updateGlobalOptIn(data, requestOptions);
   };
 
@@ -724,7 +728,7 @@ export type UpdateGlobalOptInMutationBody = BodyType<UpdateGlobalOptInRequest>;
 export type UpdateGlobalOptInMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Update the current user's global pool opt-in setting
+ * @summary Update the current user's global opt-in preference
  */
 export const useUpdateGlobalOptIn = <
   TError = ErrorType<ErrorResponse>,
@@ -3477,6 +3481,278 @@ export function useGetLeague<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetLeagueQueryOptions(leagueId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get the current matchup for the authenticated user within a league
+ */
+export const getGetLeagueCurrentMatchupUrl = (leagueId: number) => {
+  return `/api/leagues/${leagueId}/matchup/current`;
+};
+
+export const getLeagueCurrentMatchup = async (
+  leagueId: number,
+  options?: RequestInit,
+): Promise<LeagueCurrentMatchup> => {
+  return customFetch<LeagueCurrentMatchup>(
+    getGetLeagueCurrentMatchupUrl(leagueId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLeagueCurrentMatchupQueryKey = (leagueId: number) => {
+  return [`/api/leagues/${leagueId}/matchup/current`] as const;
+};
+
+export const getGetLeagueCurrentMatchupQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLeagueCurrentMatchup>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueCurrentMatchup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLeagueCurrentMatchupQueryKey(leagueId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLeagueCurrentMatchup>>
+  > = ({ signal }) =>
+    getLeagueCurrentMatchup(leagueId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!leagueId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLeagueCurrentMatchup>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLeagueCurrentMatchupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLeagueCurrentMatchup>>
+>;
+export type GetLeagueCurrentMatchupQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get the current matchup for the authenticated user within a league
+ */
+
+export function useGetLeagueCurrentMatchup<
+  TData = Awaited<ReturnType<typeof getLeagueCurrentMatchup>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueCurrentMatchup>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLeagueCurrentMatchupQueryOptions(
+    leagueId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get season standings for all members in a league
+ */
+export const getGetLeagueStandingsUrl = (leagueId: number) => {
+  return `/api/leagues/${leagueId}/standings`;
+};
+
+export const getLeagueStandings = async (
+  leagueId: number,
+  options?: RequestInit,
+): Promise<LeagueStanding[]> => {
+  return customFetch<LeagueStanding[]>(getGetLeagueStandingsUrl(leagueId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLeagueStandingsQueryKey = (leagueId: number) => {
+  return [`/api/leagues/${leagueId}/standings`] as const;
+};
+
+export const getGetLeagueStandingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLeagueStandings>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueStandings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLeagueStandingsQueryKey(leagueId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLeagueStandings>>
+  > = ({ signal }) =>
+    getLeagueStandings(leagueId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!leagueId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLeagueStandings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLeagueStandingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLeagueStandings>>
+>;
+export type GetLeagueStandingsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get season standings for all members in a league
+ */
+
+export function useGetLeagueStandings<
+  TData = Awaited<ReturnType<typeof getLeagueStandings>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueStandings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLeagueStandingsQueryOptions(leagueId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get H2H result history for the authenticated user in a league
+ */
+export const getGetLeagueResultsUrl = (leagueId: number) => {
+  return `/api/leagues/${leagueId}/results`;
+};
+
+export const getLeagueResults = async (
+  leagueId: number,
+  options?: RequestInit,
+): Promise<LeagueH2HResult[]> => {
+  return customFetch<LeagueH2HResult[]>(getGetLeagueResultsUrl(leagueId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLeagueResultsQueryKey = (leagueId: number) => {
+  return [`/api/leagues/${leagueId}/results`] as const;
+};
+
+export const getGetLeagueResultsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLeagueResults>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueResults>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLeagueResultsQueryKey(leagueId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLeagueResults>>
+  > = ({ signal }) => getLeagueResults(leagueId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!leagueId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLeagueResults>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLeagueResultsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLeagueResults>>
+>;
+export type GetLeagueResultsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get H2H result history for the authenticated user in a league
+ */
+
+export function useGetLeagueResults<
+  TData = Awaited<ReturnType<typeof getLeagueResults>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  leagueId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLeagueResults>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLeagueResultsQueryOptions(leagueId, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

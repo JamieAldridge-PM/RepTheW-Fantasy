@@ -26,11 +26,14 @@ import {
   useGetLeagueLeaderboard,
   useGetLeague,
   useGetLeagueDayPicks,
+  useGetLeagueCurrentMatchup,
+  useGetLeagueStandings,
+  useGetLeagueResults,
   useCreateLeague,
   useJoinLeague,
   useGetFuturesMarkets,
 } from "@workspace/api-client-react";
-import type { FuturesMarketSummary } from "@workspace/api-client-react";
+import type { FuturesMarketSummary, LeagueCurrentMatchup, LeagueStanding, LeagueH2HResult } from "@workspace/api-client-react";
 import { MiniSparkline } from "@/components/MiniSparkline";
 
 type MainTab = "global" | "leagues" | "futures";
@@ -45,6 +48,7 @@ export default function LeaderboardScreen() {
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<MainTab>((tabParam as MainTab) ?? "global");
   const [selectedLeagueId, setSelectedLeagueId] = useState<number | null>(null);
+  const [selectedOpponentId, setSelectedOpponentId] = useState<number | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [leagueName, setLeagueName] = useState("");
@@ -75,6 +79,21 @@ export default function LeaderboardScreen() {
   const { data: leagueDayPicks } = useGetLeagueDayPicks(
     selectedLeagueId ?? 0,
     { userId: user?.userId ?? 0 },
+    { query: { enabled: selectedLeagueId !== null && !!user } }
+  );
+
+  const { data: leagueCurrentMatchup } = useGetLeagueCurrentMatchup(
+    selectedLeagueId ?? 0,
+    { query: { enabled: selectedLeagueId !== null && !!user, refetchInterval: 30_000 } }
+  );
+
+  const { data: leagueStandings } = useGetLeagueStandings(
+    selectedLeagueId ?? 0,
+    { query: { enabled: selectedLeagueId !== null && !!user } }
+  );
+
+  const { data: leagueResults } = useGetLeagueResults(
+    selectedLeagueId ?? 0,
     { query: { enabled: selectedLeagueId !== null && !!user } }
   );
 
@@ -215,6 +234,203 @@ export default function LeaderboardScreen() {
     );
   };
 
+  const getMatchupResultStyle = (result: string | null | undefined) => {
+    if (result === "win") return { bg: "#22C55E20", text: "#22C55E", label: "WIN" };
+    if (result === "loss") return { bg: "#EF444420", text: "#EF4444", label: "LOSS" };
+    if (result === "bye") return { bg: colors.card, text: colors.textSecondary, label: "BYE" };
+    if (result === "forfeit_win") return { bg: Colors.primary + "20", text: Colors.primary, label: "W (Forfeit)" };
+    if (result === "double_no_show") return { bg: "#F59E0B20", text: "#F59E0B", label: "No Show" };
+    return null;
+  };
+
+  const renderCurrentMatchupCard = (matchup: LeagueCurrentMatchup) => {
+    const state = matchup.state;
+
+    if (state === "no_matchup") {
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
+            <View style={[styles.resultBadge, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+              <Text style={[styles.resultBadgeText, { color: colors.textSecondary }]}>No Matchup</Text>
+            </View>
+          </View>
+          <Text style={[styles.matchupByeText, { color: colors.text }]}>No active matchup</Text>
+          <Text style={[styles.matchupByeSub, { color: colors.textSecondary }]}>The season schedule hasn't started yet</Text>
+        </View>
+      );
+    }
+
+    if (state === "not_entered") {
+      const opponent = matchup.opponent;
+      const slateIsLive = matchup.slateIsLive;
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
+            <View style={[styles.resultBadge, { backgroundColor: "#F59E0B20" }]}>
+              <Text style={[styles.resultBadgeText, { color: "#F59E0B" }]}>
+                {slateIsLive ? "In Progress — Not Entered" : "Not Entered"}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.matchupScoreRow}>
+            <View style={styles.matchupSide}>
+              <Text style={[styles.matchupUsername, { color: Colors.primary }]} numberOfLines={1}>You</Text>
+              <Text style={[styles.matchupScore, { color: colors.textSecondary }]}>—</Text>
+            </View>
+            <Text style={[styles.matchupVs, { color: colors.textSecondary }]}>VS</Text>
+            <View style={[styles.matchupSide, styles.matchupSideRight]}>
+              <Text style={[styles.matchupUsername, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
+              <Text style={[styles.matchupScore, { color: colors.textSecondary }]}>—</Text>
+            </View>
+          </View>
+          <Text style={[styles.matchupByeSub, { color: "#F59E0B" }]}>Submit a lineup to join this matchup</Text>
+        </View>
+      );
+    }
+
+    if (state === "bye") {
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
+            <View style={[styles.resultBadge, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+              <Text style={[styles.resultBadgeText, { color: colors.textSecondary }]}>BYE</Text>
+            </View>
+          </View>
+          <Text style={[styles.matchupByeText, { color: colors.text }]}>Bye this round</Text>
+          <Text style={[styles.matchupByeSub, { color: colors.textSecondary }]}>Your record is unaffected</Text>
+        </View>
+      );
+    }
+
+    const opponent = matchup.opponent;
+    const resultStyle = getMatchupResultStyle(matchup.result ?? null);
+
+    if (state === "entering") {
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
+            <View style={[styles.resultBadge, { backgroundColor: Colors.primary + "20" }]}>
+              <Text style={[styles.resultBadgeText, { color: Colors.primary }]}>Entering</Text>
+            </View>
+          </View>
+          <View style={styles.matchupScoreRow}>
+            <View style={styles.matchupSide}>
+              <Text style={[styles.matchupUsername, { color: Colors.primary }]} numberOfLines={1}>You</Text>
+              <Text style={[styles.matchupScore, { color: colors.textSecondary }]}>—</Text>
+            </View>
+            <Text style={[styles.matchupVs, { color: colors.textSecondary }]}>VS</Text>
+            <View style={[styles.matchupSide, styles.matchupSideRight]}>
+              <Text style={[styles.matchupUsername, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "?"}</Text>
+              <Text style={[styles.matchupScore, { color: colors.textSecondary }]}>—</Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    if (state === "live") {
+      const myScore = matchup.myScore;
+      const oppScore = matchup.opponentScore;
+      const hasScores = myScore != null;
+      const iAmWinning = hasScores && myScore >= (oppScore ?? 0);
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: matchup.slateIsLive ? 1.5 : 1 }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
+            {matchup.slateIsLive ? (
+              <View style={[styles.resultBadge, { backgroundColor: "#FF4D6D20" }]}>
+                <View style={styles.liveDotSm} />
+                <Text style={[styles.resultBadgeText, { color: "#FF4D6D" }]}>LIVE</Text>
+              </View>
+            ) : (
+              <View style={[styles.resultBadge, { backgroundColor: Colors.primary + "20" }]}>
+                <Text style={[styles.resultBadgeText, { color: Colors.primary }]}>Active</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.matchupScoreRow}>
+            <View style={styles.matchupSide}>
+              <Text style={[styles.matchupUsername, { color: Colors.primary }]} numberOfLines={1}>You</Text>
+              <Text style={[styles.matchupScore, { color: hasScores && iAmWinning ? Colors.primary : colors.text }]}>
+                {myScore != null ? myScore.toFixed(1) : "—"}
+              </Text>
+            </View>
+            <Text style={[styles.matchupVs, { color: colors.textSecondary }]}>VS</Text>
+            <View style={[styles.matchupSide, styles.matchupSideRight]}>
+              <Text style={[styles.matchupUsername, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
+              <Text style={[styles.matchupScore, { color: hasScores && !iAmWinning ? "#FF4D6D" : colors.text }]}>
+                {oppScore != null ? oppScore.toFixed(1) : "—"}
+              </Text>
+            </View>
+          </View>
+          {matchup.slateIsLive && (
+            <Text style={[styles.matchupRefreshNote, { color: colors.textSecondary }]}>Updates every 30s</Text>
+          )}
+        </View>
+      );
+    }
+
+    if (state === "final") {
+      const myScore = matchup.myScore;
+      const oppScore = matchup.opponentScore;
+      const result = matchup.result;
+
+      let bannerText = "";
+      let bannerSub = "";
+      if (result === "forfeit_win") {
+        bannerText = "Forfeit W";
+        bannerSub = "Opponent didn't submit — your record was updated";
+      } else if (result === "double_no_show") {
+        bannerText = "No Show";
+        bannerSub = "Neither team submitted — round is a wash";
+      } else if (result === "bye") {
+        bannerText = "Bye";
+        bannerSub = "Your record is unaffected";
+      }
+
+      return (
+        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.matchupCardHeader}>
+            <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>LAST RESULT</Text>
+            {resultStyle && (
+              <View style={[styles.resultBadge, { backgroundColor: resultStyle.bg }]}>
+                <Text style={[styles.resultBadgeText, { color: resultStyle.text }]}>{resultStyle.label}</Text>
+              </View>
+            )}
+          </View>
+          {bannerText ? (
+            <>
+              <Text style={[styles.matchupByeText, { color: colors.text }]}>{bannerText}</Text>
+              <Text style={[styles.matchupByeSub, { color: colors.textSecondary }]}>{bannerSub}</Text>
+            </>
+          ) : (
+            <View style={styles.matchupScoreRow}>
+              <View style={styles.matchupSide}>
+                <Text style={[styles.matchupUsername, { color: Colors.primary }]} numberOfLines={1}>You</Text>
+                <Text style={[styles.matchupScore, { color: result === "win" ? Colors.primary : colors.text }]}>
+                  {myScore !== null && myScore !== undefined ? myScore.toFixed(1) : "—"}
+                </Text>
+              </View>
+              <Text style={[styles.matchupVs, { color: colors.textSecondary }]}>VS</Text>
+              <View style={[styles.matchupSide, styles.matchupSideRight]}>
+                <Text style={[styles.matchupUsername, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
+                <Text style={[styles.matchupScore, { color: result === "loss" ? "#FF4D6D" : colors.text }]}>
+                  {oppScore !== null && oppScore !== undefined ? oppScore.toFixed(1) : "—"}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+      );
+    }
+
+    return null;
+  };
+
   const renderLeagueDetail = () => {
     if (!selectedLeague || !leagueLeaderboard) {
       return (
@@ -224,15 +440,16 @@ export default function LeaderboardScreen() {
       );
     }
 
-    const sortedMembers = [...(leagueLeaderboard)].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
     const isLocked = leagueDayPicks?.locked ?? false;
     const todayPicksMembers = leagueDayPicks?.members ?? [];
+    const standings: LeagueStanding[] = leagueStandings ?? [];
+    const results: LeagueH2HResult[] = leagueResults ?? [];
 
     return (
       <>
         <TouchableOpacity
           style={styles.backRow}
-          onPress={() => setSelectedLeagueId(null)}
+          onPress={() => { setSelectedLeagueId(null); setSelectedOpponentId(null); }}
         >
           <Feather name="arrow-left" size={18} color={colors.textSecondary} />
           <Text style={[styles.backText, { color: colors.textSecondary }]}>My Leagues</Text>
@@ -257,39 +474,52 @@ export default function LeaderboardScreen() {
           <Text style={[styles.inviteCodeValue, { color: colors.text }]}>{selectedLeague.inviteCode}</Text>
         </View>
 
+        {leagueCurrentMatchup && renderCurrentMatchupCard(leagueCurrentMatchup)}
+
+        <View style={styles.dayPicksHeader}>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>STANDINGS</Text>
+        </View>
+
         <View style={[styles.leaderboardCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={[styles.leaderboardHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary }]}>RANK</Text>
-            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, flex: 1, marginLeft: 16 }]}>MEMBER</Text>
-            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary }]}>THIS WEEK</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, width: 28 }]}>#</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, flex: 1, marginLeft: 8 }]}>MEMBER</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, width: 28, textAlign: "center" }]}>W</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, width: 28, textAlign: "center" }]}>L</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, width: 28, textAlign: "center" }]}>B</Text>
+            <Text style={[styles.leaderboardHeaderText, { color: colors.textSecondary, width: 44, textAlign: "right" }]}>PTS</Text>
           </View>
-          {sortedMembers.length === 0 ? (
+          {standings.length === 0 ? (
             <View style={styles.emptyLeagueMembers}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No scores this week yet</Text>
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Season record starts after first matchup</Text>
             </View>
-          ) : sortedMembers.map((entry, index) => {
+          ) : standings.map((entry, index) => {
             const isCurrentUser = entry.userId === user?.userId;
-            const emoji = getRankEmoji(entry.rank ?? index + 1);
+            const isSelected = selectedOpponentId === entry.userId;
+            const streakNum = entry.currentStreak;
+            const streakStr = streakNum > 0 ? `W${streakNum}` : streakNum < 0 ? `L${Math.abs(streakNum)}` : "—";
+            const streakColor = streakNum > 0 ? "#22C55E" : streakNum < 0 ? "#EF4444" : colors.textSecondary;
             return (
-              <View
+              <TouchableOpacity
                 key={entry.userId}
+                activeOpacity={isCurrentUser ? 1 : 0.7}
+                onPress={() => {
+                  if (!isCurrentUser) {
+                    setSelectedOpponentId(isSelected ? null : entry.userId);
+                  }
+                }}
                 style={[
                   styles.leaderboardRow,
                   isCurrentUser && { backgroundColor: Colors.primary + "15" },
-                  index < sortedMembers.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                  isSelected && { backgroundColor: Colors.secondary + "20" },
+                  index < standings.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
                 ]}
               >
-                <View style={styles.rankCell}>
-                  {emoji ? (
-                    <Text style={styles.rankEmoji}>{emoji}</Text>
-                  ) : (
-                    <Text style={[styles.rankText, { color: isCurrentUser ? Colors.primary : colors.textSecondary }]}>
-                      {entry.rank ?? index + 1}
-                    </Text>
-                  )}
-                </View>
-                <View style={styles.usernameCell}>
-                  <Text style={[styles.usernameText, { color: isCurrentUser ? Colors.primary : colors.text }]} numberOfLines={1}>
+                <Text style={[styles.rankText, { color: isCurrentUser ? Colors.primary : colors.textSecondary, width: 28, textAlign: "center" }]}>
+                  {index + 1}
+                </Text>
+                <View style={[styles.usernameCell, { marginLeft: 8 }]}>
+                  <Text style={[styles.usernameText, { color: isCurrentUser ? Colors.primary : isSelected ? Colors.secondary : colors.text }]} numberOfLines={1}>
                     {entry.username}
                   </Text>
                   {isCurrentUser && (
@@ -297,14 +527,98 @@ export default function LeaderboardScreen() {
                       <Text style={styles.youBadgeText}>You</Text>
                     </View>
                   )}
+                  {streakNum !== 0 && (
+                    <Text style={[styles.streakBadge, { color: streakColor }]}>{streakStr}</Text>
+                  )}
                 </View>
-                <Text style={[styles.scoreText, { color: isCurrentUser ? Colors.primary : colors.text }]}>
-                  {parseFloat(entry.totalScore).toFixed(1)}
+                <View style={{ flexDirection: "row", alignItems: "center", width: 36, justifyContent: "flex-end" }}>
+                  <Text style={[styles.standingCell, { color: "#22C55E", width: "auto" }]}>{entry.wins}</Text>
+                  {entry.forfeitsReceived > 0 && (
+                    <Text style={{ fontSize: 9, color: Colors.primary, marginLeft: 1, fontWeight: "700" }}>FF</Text>
+                  )}
+                </View>
+                <Text style={[styles.standingCell, { color: "#EF4444" }]}>{entry.losses}</Text>
+                <Text style={[styles.standingCell, { color: colors.textSecondary }]}>{entry.byes}</Text>
+                <Text style={[styles.scoreText, { color: isCurrentUser ? Colors.primary : colors.text, width: 44 }]}>
+                  {parseFloat(entry.totalScore).toFixed(0)}
                 </Text>
-              </View>
+              </TouchableOpacity>
             );
           })}
         </View>
+
+        {results.length > 0 && (() => {
+          const selectedOpponentName = selectedOpponentId
+            ? standings.find((s) => s.userId === selectedOpponentId)?.username
+            : null;
+          const filteredResults = selectedOpponentId
+            ? results.filter((r) => r.opponentId === selectedOpponentId)
+            : results;
+          return (
+            <>
+              <View style={styles.dayPicksHeader}>
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                  {selectedOpponentName ? `VS ${selectedOpponentName.toUpperCase()}` : "RESULTS HISTORY"}
+                </Text>
+                {selectedOpponentId && (
+                  <TouchableOpacity onPress={() => setSelectedOpponentId(null)} style={styles.clearFilterBtn}>
+                    <Feather name="x" size={12} color={colors.textSecondary} />
+                    <Text style={[styles.clearFilterText, { color: colors.textSecondary }]}>All</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {filteredResults.length === 0 ? (
+                <View style={[styles.leaderboardCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}>
+                  <View style={styles.emptyLeagueMembers}>
+                    <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                      No matchups against {selectedOpponentName} yet
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={[styles.leaderboardCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}>
+                  {filteredResults.map((r, index) => {
+                    const resultStyle = getMatchupResultStyle(r.result);
+                    const isBye = r.result === "bye";
+                    return (
+                      <View
+                        key={index}
+                        style={[
+                          styles.leaderboardRow,
+                          index < filteredResults.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                        ]}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <View style={styles.resultRowTop}>
+                            {resultStyle && (
+                              <View style={[styles.resultBadgeSm, { backgroundColor: resultStyle.bg }]}>
+                                <Text style={[styles.resultBadgeSmText, { color: resultStyle.text }]}>{resultStyle.label}</Text>
+                              </View>
+                            )}
+                            <Text style={[styles.resultOpponent, { color: colors.text }]} numberOfLines={1}>
+                              {isBye ? "Bye round" : `vs ${r.opponentUsername ?? "?"}`}
+                            </Text>
+                            {r.isForfeit && (
+                              <Text style={[styles.resultForfeitNote, { color: colors.textSecondary }]}>Forfeit</Text>
+                            )}
+                          </View>
+                          {r.slateDate && (
+                            <Text style={[styles.resultDate, { color: colors.textSecondary }]}>{r.slateDate}</Text>
+                          )}
+                        </View>
+                        {!isBye && r.myScore != null && r.opponentScore != null && (
+                          <Text style={[styles.resultScore, { color: colors.textSecondary }]}>
+                            {parseFloat(r.myScore).toFixed(1)} – {parseFloat(r.opponentScore).toFixed(1)}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          );
+        })()}
 
         <View style={styles.dayPicksSection}>
           <View style={styles.dayPicksHeader}>
@@ -432,7 +746,7 @@ export default function LeaderboardScreen() {
               <TouchableOpacity
                 key={league.id}
                 style={[styles.leagueListItem, { backgroundColor: colors.card, borderColor: colors.border }]}
-                onPress={() => setSelectedLeagueId(league.id)}
+                onPress={() => { setSelectedLeagueId(league.id); setSelectedOpponentId(null); }}
               >
                 <View style={[styles.leagueIcon, { backgroundColor: Colors.secondary }]}>
                   <Feather name="award" size={20} color="#FFFFFF" />
@@ -972,6 +1286,130 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: "center",
   },
+  matchupCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 12,
+    gap: 8,
+  },
+  matchupCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  matchupCardTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.5,
+  },
+  resultBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  resultBadgeText: {
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.3,
+  },
+  matchupByeText: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+  },
+  matchupByeSub: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  matchupScoreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  matchupSide: {
+    flex: 1,
+    gap: 2,
+  },
+  matchupSideRight: {
+    alignItems: "flex-end",
+  },
+  matchupUsername: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  matchupScore: {
+    fontSize: 28,
+    fontFamily: "PlusJakartaSans_700Bold",
+    letterSpacing: -1,
+  },
+  matchupVs: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    marginHorizontal: 8,
+  },
+  matchupRefreshNote: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    marginTop: 2,
+  },
+  liveDotSm: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#FF4D6D",
+  },
+  standingCell: {
+    width: 28,
+    textAlign: "center",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  streakBadge: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.3,
+  },
+  resultRowTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  resultBadgeSm: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  resultBadgeSmText: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.3,
+  },
+  resultOpponent: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    flex: 1,
+  },
+  resultForfeitNote: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+  resultDate: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  resultScore: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    minWidth: 70,
+    textAlign: "right",
+  },
   dayPicksSection: {
     marginTop: 4,
     marginBottom: 16,
@@ -1250,5 +1688,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  clearFilterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  clearFilterText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
   },
 });

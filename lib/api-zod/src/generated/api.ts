@@ -45,6 +45,7 @@ export const VerifyOtpResponse = zod.object({
     authProviderId: zod.string().nullish(),
     favoriteTeam: zod.string().nullish(),
     favoriteTeams: zod.array(zod.string()),
+    globalOptIn: zod.boolean().nullish(),
     createdAt: zod.coerce.date(),
   }),
 });
@@ -68,6 +69,7 @@ export const AuthWithGoogleResponse = zod.object({
     authProviderId: zod.string().nullish(),
     favoriteTeam: zod.string().nullish(),
     favoriteTeams: zod.array(zod.string()),
+    globalOptIn: zod.boolean().nullish(),
     createdAt: zod.coerce.date(),
   }),
 });
@@ -91,6 +93,7 @@ export const AuthWithAppleResponse = zod.object({
     authProviderId: zod.string().nullish(),
     favoriteTeam: zod.string().nullish(),
     favoriteTeams: zod.array(zod.string()),
+    globalOptIn: zod.boolean().nullish(),
     createdAt: zod.coerce.date(),
   }),
 });
@@ -111,6 +114,7 @@ export const GetCurrentUserResponse = zod.object({
   authProviderId: zod.string().nullish(),
   favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
   createdAt: zod.coerce.date(),
 });
 
@@ -134,6 +138,31 @@ export const SetFavoriteTeamResponse = zod.object({
   authProviderId: zod.string().nullish(),
   favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Update the current user's global opt-in preference
+ */
+export const UpdateGlobalOptInHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const UpdateGlobalOptInBody = zod.object({
+  optIn: zod.boolean(),
+});
+
+export const UpdateGlobalOptInResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.enum(["phone", "google", "apple"]).nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
+  favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
   createdAt: zod.coerce.date(),
 });
 
@@ -155,6 +184,7 @@ export const CreateUserResponse = zod.object({
   authProviderId: zod.string().nullish(),
   favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
   createdAt: zod.coerce.date(),
 });
 
@@ -174,6 +204,7 @@ export const GetUserResponse = zod.object({
   authProviderId: zod.string().nullish(),
   favoriteTeam: zod.string().nullish(),
   favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
   createdAt: zod.coerce.date(),
 });
 
@@ -750,6 +781,90 @@ export const GetLeagueResponse = zod.object({
     }),
   ),
 });
+
+/**
+ * @summary Get the current matchup for the authenticated user within a league
+ */
+export const GetLeagueCurrentMatchupParams = zod.object({
+  leagueId: zod.coerce.number(),
+});
+
+export const GetLeagueCurrentMatchupHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetLeagueCurrentMatchupResponse = zod.object({
+  roundNumber: zod.number(),
+  state: zod.enum([
+    "bye",
+    "entering",
+    "not_entered",
+    "live",
+    "final",
+    "no_matchup",
+  ]),
+  result: zod
+    .enum(["win", "loss", "bye", "forfeit_win", "double_no_show"])
+    .nullish(),
+  myScore: zod.number().nullish(),
+  opponentScore: zod.number().nullish(),
+  opponent: zod
+    .object({
+      userId: zod.number(),
+      username: zod.string(),
+    })
+    .nullish(),
+  isForfeit: zod.boolean().nullish(),
+  slateIsLive: zod.boolean().nullish(),
+});
+
+/**
+ * @summary Get season standings for all members in a league
+ */
+export const GetLeagueStandingsParams = zod.object({
+  leagueId: zod.coerce.number(),
+});
+
+export const GetLeagueStandingsHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetLeagueStandingsResponseItem = zod.object({
+  userId: zod.number(),
+  username: zod.string(),
+  wins: zod.number(),
+  losses: zod.number(),
+  byes: zod.number(),
+  forfeitsReceived: zod.number(),
+  totalScore: zod.string(),
+  currentStreak: zod.number(),
+});
+export const GetLeagueStandingsResponse = zod.array(
+  GetLeagueStandingsResponseItem,
+);
+
+/**
+ * @summary Get H2H result history for the authenticated user in a league
+ */
+export const GetLeagueResultsParams = zod.object({
+  leagueId: zod.coerce.number(),
+});
+
+export const GetLeagueResultsHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const GetLeagueResultsResponseItem = zod.object({
+  roundNumber: zod.number(),
+  slateDate: zod.string().nullish(),
+  opponentId: zod.number().nullish(),
+  opponentUsername: zod.string().nullish(),
+  myScore: zod.string().nullish(),
+  opponentScore: zod.string().nullish(),
+  result: zod.enum(["win", "loss", "bye", "forfeit_win", "double_no_show"]),
+  isForfeit: zod.boolean(),
+});
+export const GetLeagueResultsResponse = zod.array(GetLeagueResultsResponseItem);
 
 /**
  * @summary Get league opponents who submitted a lineup today

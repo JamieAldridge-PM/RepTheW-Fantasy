@@ -9,8 +9,12 @@ import {
   lineupPicksTable,
   playersTable,
   gamesTable,
+  leagueMatchupSchedulesTable,
+  leagueStandingsTable,
+  h2hResultsTable,
+  gameSessionsTable,
 } from "@workspace/db";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, or, sql, desc } from "drizzle-orm";
 import {
   generateAndStoreSchedule,
   handleMemberLeave,
@@ -379,6 +383,504 @@ router.get("/leagues/:leagueId/picks", async (req, res): Promise<void> => {
     res.json({ date, locked, members: result });
   } catch (err) {
     req.log.error({ err }, "Failed to get league day picks");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string);
+    const userId = req.user!.userId;
+
+    if (isNaN(leagueId)) {
+      res.status(400).json({ error: "Invalid leagueId" });
+      return;
+    }
+
+    // Verify membership
+    const membership = await db
+      .select({ id: leagueMembersTable.id })
+      .from(leagueMembersTable)
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+    if (membership.length === 0) {
+      res.status(403).json({ error: "Not a member of this league" });
+      return;
+    }
+
+    // Get all schedule rows for this user, ordered by roundNumber
+    const scheduleRows = await db
+      .select()
+      .from(leagueMatchupSchedulesTable)
+      .where(
+        and(
+          eq(leagueMatchupSchedulesTable.leagueId, leagueId),
+          or(
+            eq(leagueMatchupSchedulesTable.userAId, userId),
+            eq(leagueMatchupSchedulesTable.userBId, userId),
+            eq(leagueMatchupSchedulesTable.byeUserId, userId)
+          )
+        )
+      )
+      .orderBy(leagueMatchupSchedulesTable.roundNumber);
+
+    // No schedule yet — season hasn't started
+    if (scheduleRows.length === 0) {
+      res.json({
+        roundNumber: 0,
+        state: "no_matchup",
+        result: null,
+        myScore: null,
+        opponentScore: null,
+        opponent: null,
+        isForfeit: null,
+        slateIsLive: null,
+      });
+      return;
+    }
+
+    // Priority 1: Unplayed round with a slate assigned (actively in-progress)
+    const activeRound = scheduleRows.find((r) => !r.isPlayed && r.slateId);
+    // Priority 2: Most recently played round (just resolved — surface the result)
+    const lastPlayedRow = scheduleRows.filter((r) => r.isPlayed).pop();
+    // Priority 3: First upcoming unplayed round (no slate assigned yet)
+    const nextUpcoming = scheduleRows.find((r) => !r.isPlayed && !r.slateId);
+    const currentRow = activeRound ?? lastPlayedRow ?? nextUpcoming;
+
+    if (!currentRow) {
+      res.json({
+        roundNumber: 0,
+        state: "no_matchup",
+        result: null,
+        myScore: null,
+        opponentScore: null,
+        opponent: null,
+        isForfeit: null,
+        slateIsLive: null,
+      });
+      return;
+    }
+
+    // Bye case
+    if (currentRow.byeUserId === userId) {
+      res.json({
+        roundNumber: currentRow.roundNumber,
+        state: currentRow.isPlayed ? "final" : "bye",
+        result: "bye",
+        myScore: null,
+        opponentScore: null,
+        opponent: null,
+        isForfeit: false,
+        slateIsLive: null,
+      });
+      return;
+    }
+
+    // Get opponent
+    const opponentId = currentRow.userAId === userId ? currentRow.userBId : currentRow.userAId;
+    if (!opponentId) {
+      res.json({
+        roundNumber: currentRow.roundNumber,
+        state: "no_matchup",
+        result: null,
+        myScore: null,
+        opponentScore: null,
+        opponent: null,
+        isForfeit: null,
+        slateIsLive: null,
+      });
+      return;
+    }
+
+    const opponentRows = await db
+      .select({ id: usersTable.id, username: usersTable.username })
+      .from(usersTable)
+      .where(eq(usersTable.id, opponentId));
+    const opponent = opponentRows[0];
+
+    // Final: look up h2h_result via game_session
+    if (currentRow.isPlayed && currentRow.slateId) {
+      const sessions = await db
+        .select()
+        .from(gameSessionsTable)
+        .where(
+          and(
+            eq(gameSessionsTable.slateId, currentRow.slateId),
+            eq(gameSessionsTable.leagueId, leagueId)
+          )
+        );
+
+      let result: string = "loss";
+      let myScore: string | null = null;
+      let oppScore: string | null = null;
+      let isForfeit = false;
+
+      for (const session of sessions) {
+        const h2hRows = await db
+          .select()
+          .from(h2hResultsTable)
+          .where(
+            and(
+              eq(h2hResultsTable.sessionId, session.id),
+              or(
+                eq(h2hResultsTable.winnerUserId, userId),
+                eq(h2hResultsTable.loserUserId, userId)
+              )
+            )
+          );
+
+        if (h2hRows.length > 0) {
+          const h2h = h2hRows[0];
+          isForfeit = h2h.isForfeit;
+          const iWon = h2h.winnerUserId === userId;
+
+          if (h2h.winnerUserId === null && h2h.loserUserId === null) {
+            result = "double_no_show";
+            myScore = null;
+            oppScore = null;
+          } else if (isForfeit) {
+            result = iWon ? "forfeit_win" : "loss";
+            myScore = iWon ? (h2h.winnerScore ?? null) : (h2h.loserScore ?? null);
+            oppScore = iWon ? (h2h.loserScore ?? null) : (h2h.winnerScore ?? null);
+          } else {
+            result = iWon ? "win" : "loss";
+            myScore = iWon ? (h2h.winnerScore ?? null) : (h2h.loserScore ?? null);
+            oppScore = iWon ? (h2h.loserScore ?? null) : (h2h.winnerScore ?? null);
+          }
+          break;
+        }
+      }
+
+      res.json({
+        roundNumber: currentRow.roundNumber,
+        state: "final",
+        result,
+        myScore: myScore !== null ? parseFloat(myScore) : null,
+        opponentScore: oppScore !== null ? parseFloat(oppScore) : null,
+        opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
+        isForfeit,
+        slateIsLive: false,
+      });
+      return;
+    }
+
+    // Unplayed with a slate assigned — check lineup existence and live status
+    if (currentRow.slateId) {
+      const slateGames = await db
+        .select({ status: gamesTable.status })
+        .from(gamesTable)
+        .innerJoin(slatesTable, eq(slatesTable.id, currentRow.slateId!))
+        .where(sql`${gamesTable.id} = ANY(${slatesTable.gameIds})`);
+
+      const slateIsLive = slateGames.some((g) => g.status === "live");
+
+      const [myLineup] = await db
+        .select({ totalScore: lineupsTable.totalScore })
+        .from(lineupsTable)
+        .where(and(eq(lineupsTable.slateId, currentRow.slateId!), eq(lineupsTable.userId, userId)));
+
+      const [oppLineup] = await db
+        .select({ totalScore: lineupsTable.totalScore })
+        .from(lineupsTable)
+        .where(and(eq(lineupsTable.slateId, currentRow.slateId!), eq(lineupsTable.userId, opponentId)));
+
+      // User hasn't submitted a lineup — show not_entered state
+      if (!myLineup) {
+        res.json({
+          roundNumber: currentRow.roundNumber,
+          state: "not_entered",
+          result: null,
+          myScore: null,
+          opponentScore: null,
+          opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
+          isForfeit: null,
+          slateIsLive,
+        });
+        return;
+      }
+
+      // Only show scores once at least one game has started (live or final)
+      // Before games start, totalScore is 0 (uninitialised) — show null/"—" instead
+      const slateHasScoring = slateGames.some((g) => g.status === "live" || g.status === "final");
+      const myScoreVal = slateHasScoring && myLineup.totalScore != null
+        ? parseFloat(myLineup.totalScore) : null;
+      const oppScoreVal = slateHasScoring && oppLineup?.totalScore != null
+        ? parseFloat(oppLineup.totalScore) : null;
+
+      res.json({
+        roundNumber: currentRow.roundNumber,
+        state: "live",
+        result: null,
+        myScore: myScoreVal,
+        opponentScore: oppScoreVal,
+        opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
+        isForfeit: null,
+        slateIsLive,
+      });
+      return;
+    }
+
+    // Unplayed with no slate = upcoming/entering
+    res.json({
+      roundNumber: currentRow.roundNumber,
+      state: "entering",
+      result: null,
+      myScore: null,
+      opponentScore: null,
+      opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
+      isForfeit: null,
+      slateIsLive: null,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get current matchup");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/leagues/:leagueId/standings", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string);
+    const userId = req.user!.userId;
+
+    if (isNaN(leagueId)) {
+      res.status(400).json({ error: "Invalid leagueId" });
+      return;
+    }
+
+    // Verify membership
+    const membership = await db
+      .select({ id: leagueMembersTable.id })
+      .from(leagueMembersTable)
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+    if (membership.length === 0) {
+      res.status(403).json({ error: "Not a member of this league" });
+      return;
+    }
+
+    // Get all league members
+    const members = await db
+      .select({
+        userId: leagueMembersTable.userId,
+        username: usersTable.username,
+      })
+      .from(leagueMembersTable)
+      .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
+      .where(eq(leagueMembersTable.leagueId, leagueId));
+
+    if (members.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const memberIds = members.map((m) => m.userId);
+
+    // Get standings rows
+    const standingRows = await db
+      .select()
+      .from(leagueStandingsTable)
+      .where(
+        and(
+          eq(leagueStandingsTable.leagueId, leagueId),
+          inArray(leagueStandingsTable.userId, memberIds)
+        )
+      );
+
+    const standingMap = new Map(standingRows.map((s) => [s.userId, s]));
+
+    // Build result — include all members even if they have no standing row yet
+    const result = members
+      .map((m) => {
+        const standing = standingMap.get(m.userId);
+        return {
+          userId: m.userId,
+          username: m.username,
+          wins: standing?.wins ?? 0,
+          losses: standing?.losses ?? 0,
+          byes: standing?.byes ?? 0,
+          forfeitsReceived: standing?.forfeitsReceived ?? 0,
+          totalScore: standing?.totalScore ?? "0",
+          currentStreak: standing?.currentStreak ?? 0,
+        };
+      })
+      .sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        return parseFloat(b.totalScore) - parseFloat(a.totalScore);
+      });
+
+    res.json(result);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get league standings");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/leagues/:leagueId/results", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string);
+    const userId = req.user!.userId;
+
+    if (isNaN(leagueId)) {
+      res.status(400).json({ error: "Invalid leagueId" });
+      return;
+    }
+
+    // Verify membership
+    const membership = await db
+      .select({ id: leagueMembersTable.id })
+      .from(leagueMembersTable)
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+    if (membership.length === 0) {
+      res.status(403).json({ error: "Not a member of this league" });
+      return;
+    }
+
+    // Get all played schedule rows for this user
+    const playedRows = await db
+      .select()
+      .from(leagueMatchupSchedulesTable)
+      .where(
+        and(
+          eq(leagueMatchupSchedulesTable.leagueId, leagueId),
+          eq(leagueMatchupSchedulesTable.isPlayed, true),
+          or(
+            eq(leagueMatchupSchedulesTable.userAId, userId),
+            eq(leagueMatchupSchedulesTable.userBId, userId),
+            eq(leagueMatchupSchedulesTable.byeUserId, userId)
+          )
+        )
+      )
+      .orderBy(desc(leagueMatchupSchedulesTable.roundNumber));
+
+    if (playedRows.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    // Collect opponent user IDs to fetch names
+    const opponentIds = playedRows
+      .map((r) => (r.byeUserId === userId ? null : r.userAId === userId ? r.userBId : r.userAId))
+      .filter((id): id is number => id !== null);
+
+    const opponentRows =
+      opponentIds.length > 0
+        ? await db
+            .select({ id: usersTable.id, username: usersTable.username })
+            .from(usersTable)
+            .where(inArray(usersTable.id, opponentIds))
+        : [];
+
+    const opponentMap = new Map(opponentRows.map((o) => [o.id, o.username]));
+
+    // Collect slate IDs to fetch dates and sessions
+    const slateIds = playedRows
+      .map((r) => r.slateId)
+      .filter((id): id is number => id !== null);
+
+    const slateRows =
+      slateIds.length > 0
+        ? await db
+            .select({ id: slatesTable.id, gameDate: slatesTable.gameDate })
+            .from(slatesTable)
+            .where(inArray(slatesTable.id, slateIds))
+        : [];
+    const slateMap = new Map(slateRows.map((s) => [s.id, s.gameDate]));
+
+    // Fetch game sessions for these slates + this league
+    const sessionRows =
+      slateIds.length > 0
+        ? await db
+            .select()
+            .from(gameSessionsTable)
+            .where(
+              and(
+                eq(gameSessionsTable.leagueId, leagueId),
+                inArray(gameSessionsTable.slateId, slateIds)
+              )
+            )
+        : [];
+    const sessionBySlate = new Map(sessionRows.map((s) => [s.slateId, s]));
+
+    // Fetch h2h results for all relevant sessions
+    const sessionIds = sessionRows.map((s) => s.id);
+    const h2hRows =
+      sessionIds.length > 0
+        ? await db
+            .select()
+            .from(h2hResultsTable)
+            .where(
+              and(
+                inArray(h2hResultsTable.sessionId, sessionIds),
+                or(
+                  eq(h2hResultsTable.winnerUserId, userId),
+                  eq(h2hResultsTable.loserUserId, userId)
+                )
+              )
+            )
+        : [];
+    const h2hBySession = new Map(h2hRows.map((h) => [h.sessionId, h]));
+
+    const results = playedRows.map((row) => {
+      // Bye
+      if (row.byeUserId === userId) {
+        return {
+          roundNumber: row.roundNumber,
+          slateDate: row.slateId ? (slateMap.get(row.slateId) ?? null) : null,
+          opponentId: null,
+          opponentUsername: null,
+          myScore: null,
+          opponentScore: null,
+          result: "bye",
+          isForfeit: false,
+        };
+      }
+
+      const opponentId = row.userAId === userId ? row.userBId : row.userAId;
+      const slateDate = row.slateId ? (slateMap.get(row.slateId) ?? null) : null;
+      const session = row.slateId ? sessionBySlate.get(row.slateId) : undefined;
+      const h2h = session ? h2hBySession.get(session.id) : undefined;
+
+      if (!h2h) {
+        return {
+          roundNumber: row.roundNumber,
+          slateDate,
+          opponentId,
+          opponentUsername: opponentId ? (opponentMap.get(opponentId) ?? null) : null,
+          myScore: null,
+          opponentScore: null,
+          result: "loss",
+          isForfeit: false,
+        };
+      }
+
+      const isForfeit = h2h.isForfeit;
+      const iWon = h2h.winnerUserId === userId;
+
+      let result: string;
+      if (h2h.winnerUserId === null && h2h.loserUserId === null) {
+        result = "double_no_show";
+      } else if (isForfeit) {
+        result = iWon ? "forfeit_win" : "loss";
+      } else {
+        result = iWon ? "win" : "loss";
+      }
+
+      const myScore = iWon ? h2h.winnerScore : h2h.loserScore;
+      const oppScore = iWon ? h2h.loserScore : h2h.winnerScore;
+
+      return {
+        roundNumber: row.roundNumber,
+        slateDate,
+        opponentId,
+        opponentUsername: opponentId ? (opponentMap.get(opponentId) ?? null) : null,
+        myScore: myScore ?? null,
+        opponentScore: oppScore ?? null,
+        result,
+        isForfeit,
+      };
+    });
+
+    res.json(results);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get league results");
     res.status(500).json({ error: "Internal server error" });
   }
 });

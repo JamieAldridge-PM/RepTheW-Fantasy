@@ -5,6 +5,8 @@ import {
   getGetTodaySlateQueryKey,
   getTodayLineup,
   getGetTodayLineupQueryKey,
+  useGetMyLeagues,
+  useGetLeagueCurrentMatchup,
 } from "@workspace/api-client-react";
 import type { SlateWithGames } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
@@ -114,6 +116,12 @@ export default function HomeScreen() {
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
   const { user } = useUser();
 
+  const { data: myLeagues } = useGetMyLeagues(
+    { userId: user?.userId ?? 0 },
+    { query: { enabled: !!user } }
+  );
+  const firstLeagueId = myLeagues && myLeagues.length > 0 ? myLeagues[0].id : null;
+
   const { data: slate, isLoading: slateLoading, isError, refetch } = useQuery({
     queryKey: getGetTodaySlateQueryKey(),
     queryFn: async () => {
@@ -147,6 +155,17 @@ export default function HomeScreen() {
 
   const hasPicked = !!existingLineup;
   const hasLiveGame = slate?.games.some((g) => g.status === "live") ?? false;
+  const hasActiveSlateTodayForMatchup = (slate?.games.length ?? 0) > 0;
+
+  const { data: homeMatchup } = useGetLeagueCurrentMatchup(
+    firstLeagueId ?? 0,
+    {
+      query: {
+        enabled: !!user && firstLeagueId !== null && hasActiveSlateTodayForMatchup,
+        refetchInterval: hasLiveGame ? 30_000 : false,
+      },
+    }
+  );
 
   const totalScoreDisplay =
     existingLineup?.totalScore != null && (hasLiveGame || slate?.games.some((g) => g.status === "final"))
@@ -241,6 +260,87 @@ export default function HomeScreen() {
               )}
             </View>
           )}
+
+          {homeMatchup && homeMatchup.state !== "no_matchup" && firstLeagueId && (() => {
+            const matchup = homeMatchup;
+            const state = matchup.state;
+            const opponent = matchup.opponent;
+            const myScore = matchup.myScore;
+            const oppScore = matchup.opponentScore;
+            const result = matchup.result;
+
+            let resultLabel = "";
+            let resultColor = colors.textSecondary;
+            if (result === "win") { resultLabel = "WIN"; resultColor = "#22C55E"; }
+            else if (result === "loss") { resultLabel = "LOSS"; resultColor = "#EF4444"; }
+            else if (result === "bye") { resultLabel = "BYE"; resultColor = colors.textSecondary; }
+            else if (result === "forfeit_win") { resultLabel = "W (Forfeit)"; resultColor = Colors.primary; }
+            else if (result === "double_no_show") { resultLabel = "No Show"; resultColor = "#F59E0B"; }
+
+            const isBye = state === "bye" || result === "bye";
+            const isNotEntered = state === "not_entered";
+            const isEntering = state === "entering";
+            const showDash = isNotEntered || isEntering || myScore == null;
+
+            return (
+              <TouchableOpacity
+                style={[styles.homeMatchupCard, { backgroundColor: colors.card, borderColor: state === "live" && matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: state === "live" && matchup.slateIsLive ? 1.5 : 1 }]}
+                onPress={() => router.push({ pathname: "/(tabs)/leaderboard", params: { tab: "leagues" } })}
+                activeOpacity={0.85}
+              >
+                <View style={styles.homeMatchupHeader}>
+                  <View style={styles.homeMatchupLeagueRow}>
+                    <Feather name="award" size={12} color={colors.textSecondary} />
+                    <Text style={[styles.homeMatchupLeagueName, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {myLeagues?.[0]?.name ?? "League"}
+                    </Text>
+                  </View>
+                  {isNotEntered ? (
+                    <View style={[styles.homeMatchupBadge, { backgroundColor: "#F59E0B20" }]}>
+                      <Text style={[styles.homeMatchupBadgeText, { color: "#F59E0B" }]}>Not Entered</Text>
+                    </View>
+                  ) : resultLabel ? (
+                    <View style={[styles.homeMatchupBadge, { backgroundColor: resultColor + "20" }]}>
+                      <Text style={[styles.homeMatchupBadgeText, { color: resultColor }]}>{resultLabel}</Text>
+                    </View>
+                  ) : state === "live" && matchup.slateIsLive ? (
+                    <View style={[styles.homeMatchupBadge, { backgroundColor: "#FF4D6D20" }]}>
+                      <View style={styles.homeMatchupLiveDot} />
+                      <Text style={[styles.homeMatchupBadgeText, { color: "#FF4D6D" }]}>LIVE</Text>
+                    </View>
+                  ) : isBye ? (
+                    <View style={[styles.homeMatchupBadge, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+                      <Text style={[styles.homeMatchupBadgeText, { color: colors.textSecondary }]}>BYE</Text>
+                    </View>
+                  ) : (
+                    <Feather name="chevron-right" size={14} color={colors.textSecondary} />
+                  )}
+                </View>
+
+                {isBye ? (
+                  <Text style={[styles.homeMatchupByeText, { color: colors.textSecondary }]}>
+                    Bye this round — record unaffected
+                  </Text>
+                ) : (
+                  <View style={styles.homeMatchupScoreRow}>
+                    <View style={styles.homeMatchupSide}>
+                      <Text style={[styles.homeMatchupLabel, { color: Colors.primary }]}>You</Text>
+                      <Text style={[styles.homeMatchupScore, { color: state === "final" && result === "win" ? "#22C55E" : state === "live" ? Colors.primary : colors.text }]}>
+                        {showDash ? "—" : myScore!.toFixed(1)}
+                      </Text>
+                    </View>
+                    <Text style={[styles.homeMatchupVs, { color: colors.textSecondary }]}>VS</Text>
+                    <View style={[styles.homeMatchupSide, { alignItems: "flex-end" }]}>
+                      <Text style={[styles.homeMatchupLabel, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
+                      <Text style={[styles.homeMatchupScore, { color: state === "final" && result === "loss" ? "#EF4444" : colors.text }]}>
+                        {showDash || oppScore == null ? "—" : oppScore.toFixed(1)}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })()}
 
           {(() => {
             const optedIn = user?.globalOptIn ?? true;
@@ -483,6 +583,75 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     marginTop: 2,
+  },
+  homeMatchupCard: {
+    marginHorizontal: 20,
+    marginBottom: 16,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  homeMatchupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  homeMatchupLeagueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flex: 1,
+  },
+  homeMatchupLeagueName: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    flex: 1,
+  },
+  homeMatchupBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  homeMatchupBadgeText: {
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.3,
+  },
+  homeMatchupLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#FF4D6D",
+  },
+  homeMatchupByeText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  homeMatchupScoreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  homeMatchupSide: {
+    flex: 1,
+    gap: 1,
+  },
+  homeMatchupLabel: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+  },
+  homeMatchupScore: {
+    fontSize: 22,
+    fontFamily: "PlusJakartaSans_700Bold",
+    letterSpacing: -0.5,
+  },
+  homeMatchupVs: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    marginHorizontal: 8,
   },
   emptyCard: {
     marginHorizontal: 20,
