@@ -28,6 +28,7 @@ import {
 } from "../lib/balldontlie";
 import { scoreStatLine } from "../lib/scoring";
 import type { StatInput, ScoringEvent } from "../lib/scoring";
+import { runLockJob } from "../lib/lockJob";
 
 const router: IRouter = Router();
 
@@ -955,8 +956,28 @@ router.post("/admin/slates/:slateId/lock", requireAdmin, async (req, res): Promi
       res.status(400).json({ error: "Invalid slateId" });
       return;
     }
+
+    const slates = await db
+      .select({ id: slatesTable.id, gameDate: slatesTable.gameDate })
+      .from(slatesTable)
+      .where(eq(slatesTable.id, slateId));
+
+    if (slates.length === 0) {
+      res.status(404).json({ error: `Slate ${slateId} not found` });
+      return;
+    }
+
     const result = await runLockJob(slateId);
-    res.json({ slateId, ...result });
+
+    res.json({
+      slateId,
+      gameDate: slates[0].gameDate,
+      globalSession: result.globalSession,
+      leagueSessionsCount: result.leagueSessions.length,
+      leagueSessions: result.leagueSessions,
+      byeEntriesCreated: result.byeEntriesCreated,
+      schedulesMarkedPlayed: result.schedulesMarkedPlayed,
+    });
   } catch (err) {
     req.log.error({ err }, "Failed to run lock job");
     res.status(500).json({ error: "Internal server error" });
@@ -977,5 +998,6 @@ router.post("/admin/slates/:slateId/resolve", requireAdmin, async (req, res): Pr
     res.status(500).json({ error: "Internal server error" });
   }
 });
+
 
 export default router;

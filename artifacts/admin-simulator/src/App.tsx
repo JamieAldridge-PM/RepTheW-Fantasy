@@ -117,6 +117,9 @@ function AdminSimulator() {
   const [lockStatus, setLockStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [resolveStatus, setResolveStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [slateJobMessage, setSlateJobMessage] = useState<string | null>(null);
+  const [lockSlateId, setLockSlateId] = useState("");
+  const [lockMessage, setLockMessage] = useState<string | null>(null);
+  const [lockResult, setLockResult] = useState<Record<string, unknown> | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -348,6 +351,39 @@ function AdminSimulator() {
     }
   };
 
+  const handleLockSlateById = async () => {
+    const id = parseInt(lockSlateId);
+    if (isNaN(id) || id <= 0) {
+      setLockStatus("error");
+      setLockMessage("Please enter a valid slate ID.");
+      return;
+    }
+    setLockStatus("loading");
+    setLockMessage(null);
+    setLockResult(null);
+    try {
+      const res = await fetch(`/api/admin/slates/${id}/lock`, {
+        method: "POST",
+        headers: { "x-admin-secret": adminSecret },
+      });
+      let data: Record<string, unknown>;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(`Non-JSON response (HTTP ${res.status})`);
+      }
+      if (!res.ok) throw new Error((data.error as string) || `Lock failed (HTTP ${res.status})`);
+      setLockStatus("success");
+      setLockResult(data);
+      setLockMessage(
+        `Slate ${data.slateId} (${data.gameDate}) locked. Global session: ${(data.globalSession as { sessionId: number; entriesCreated: number } | null)?.sessionId ?? "none"} (${(data.globalSession as { sessionId: number; entriesCreated: number } | null)?.entriesCreated ?? 0} entries). League sessions: ${data.leagueSessionsCount}. Schedules played: ${data.schedulesMarkedPlayed}.`
+      );
+    } catch (err: unknown) {
+      setLockStatus("error");
+      setLockMessage(err instanceof Error ? err.message : "Lock failed");
+    }
+  };
+
   const handleSeedData = async () => {
     if (!simResult || !selectedGame) return;
     setSeedStatus("loading");
@@ -547,6 +583,71 @@ function AdminSimulator() {
                   </div>
                 </button>
               ))}
+            </div>
+
+            {/* Lock Slate Panel */}
+            <div className="border border-border rounded-lg bg-card overflow-hidden" data-testid="lock-slate-panel">
+              <div className="bg-secondary/30 px-5 py-3 border-b border-border flex items-center gap-3">
+                <Lock className="h-4 w-4 text-primary" />
+                <span className="text-sm font-bold uppercase tracking-widest">Lock Slate</span>
+              </div>
+              <div className="p-5 space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  Trigger the tip-off lock job for a slate. This creates game sessions and entries for the global pool and all active league H2H matchups. Safe to run multiple times — duplicate sessions are skipped.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-end">
+                  <div className="space-y-1 flex-shrink-0">
+                    <label className="text-xs uppercase tracking-widest text-muted-foreground font-medium">Slate ID</label>
+                    <input
+                      type="number"
+                      value={lockSlateId}
+                      onChange={(e) => { setLockSlateId(e.target.value); setLockStatus("idle"); setLockMessage(null); setLockResult(null); }}
+                      placeholder="e.g. 1"
+                      className="flex h-9 w-32 rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                      data-testid="input-lock-slate-id"
+                      disabled={lockStatus === "loading"}
+                    />
+                  </div>
+                  <button
+                    onClick={handleLockSlateById}
+                    disabled={lockStatus === "loading" || !lockSlateId}
+                    className="inline-flex items-center justify-center rounded-md text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-5 uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+                    data-testid="button-lock-slate"
+                  >
+                    {lockStatus === "loading" ? (
+                      <><Activity className="h-3.5 w-3.5 animate-spin mr-2" /> Locking...</>
+                    ) : (
+                      <><Lock className="h-3.5 w-3.5 mr-2" /> Lock Slate</>
+                    )}
+                  </button>
+                </div>
+
+                {lockStatus === "success" && lockMessage && (
+                  <div className="bg-primary/10 border border-primary/20 rounded-md p-3 text-xs text-primary space-y-1">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
+                      Lock job completed
+                    </div>
+                    <p className="text-primary/80">{lockMessage}</p>
+                    {lockResult && (lockResult.leagueSessions as unknown[]).length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {(lockResult.leagueSessions as Array<{ leagueId: number; sessionId: number; entriesCreated: number }>).map((s) => (
+                          <div key={s.sessionId} className="text-primary/70">
+                            League {s.leagueId} → session {s.sessionId} ({s.entriesCreated} entries)
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {lockStatus === "error" && lockMessage && (
+                  <div className="bg-destructive/10 border border-destructive/20 rounded-md p-3 text-xs text-destructive flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                    <span>{lockMessage}</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
