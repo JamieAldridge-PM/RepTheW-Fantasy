@@ -35,8 +35,8 @@ export class StatIngestionService {
   start(): void {
     if (this.timer !== null) return;
     logger.info("StatIngestionService: starting polling service");
-    this.timer = setInterval(() => this.tick(), POLL_INTERVAL_MS);
-    this.tick();
+    this.timer = setInterval(() => { void this.tick().catch(() => {}); }, POLL_INTERVAL_MS);
+    void this.tick().catch(() => {});
   }
 
   stop(): void {
@@ -71,6 +71,9 @@ export class StatIngestionService {
       if (err instanceof BDLAuthError) {
         this.lastRunErrorKind = "auth";
         logger.error({ err, statusCode: err.statusCode }, "StatIngestionService: BallDontLie auth/plan error — check BALLDONTLIE_API_KEY and plan tier");
+        this.lastRunAt = new Date();
+        this.isPolling = false;
+        throw err;
       } else {
         this.lastRunErrorKind = "internal";
         logger.error({ err }, "StatIngestionService: poll error");
