@@ -13,6 +13,8 @@ import {
   leaguesTable,
   leagueMembersTable,
 } from "@workspace/db";
+import { runLockJob } from "../lib/slateLockJob";
+import { runResolutionJob } from "../lib/slateResolutionJob";
 import { eq, and, inArray } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
 import { upsertStatLines } from "../lib/upsertStatLines";
@@ -922,6 +924,56 @@ router.post("/admin/sim/reset-demo", requireAdmin, async (req, res): Promise<voi
     res.json({ success: true, message: "Demo data cleared successfully" });
   } catch (err) {
     req.log.error({ err }, "Failed to reset demo data");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// --- Slate Job Endpoints ---
+
+router.get("/admin/slates/today", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const today = getTodayDateString();
+    const slates = await db
+      .select({ id: slatesTable.id, gameDate: slatesTable.gameDate })
+      .from(slatesTable)
+      .where(eq(slatesTable.gameDate, today));
+    if (slates.length === 0) {
+      res.status(404).json({ error: "No slate found for today" });
+      return;
+    }
+    res.json({ slateId: slates[0].id, gameDate: slates[0].gameDate });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get today's slate");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/admin/slates/:slateId/lock", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const slateId = parseInt(req.params.slateId);
+    if (isNaN(slateId)) {
+      res.status(400).json({ error: "Invalid slateId" });
+      return;
+    }
+    const result = await runLockJob(slateId);
+    res.json({ slateId, ...result });
+  } catch (err) {
+    req.log.error({ err }, "Failed to run lock job");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/admin/slates/:slateId/resolve", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const slateId = parseInt(req.params.slateId);
+    if (isNaN(slateId)) {
+      res.status(400).json({ error: "Invalid slateId" });
+      return;
+    }
+    const result = await runResolutionJob(slateId);
+    res.json({ slateId, ...result });
+  } catch (err) {
+    req.log.error({ err }, "Failed to run resolution job");
     res.status(500).json({ error: "Internal server error" });
   }
 });

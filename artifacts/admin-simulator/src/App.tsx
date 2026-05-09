@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { motion, AnimatePresence } from "framer-motion";
-import { Terminal, Shield, Search, RotateCcw, Activity, CheckCircle2, XCircle, AlertCircle, ChevronRight, ChevronLeft, Database, Trash2 } from "lucide-react";
+import { Terminal, Shield, Search, RotateCcw, Activity, CheckCircle2, XCircle, AlertCircle, ChevronRight, ChevronLeft, Database, Trash2, Lock, Play } from "lucide-react";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -111,6 +111,12 @@ function AdminSimulator() {
   const [seedStatus, setSeedStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [clearStatus, setClearStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+
+  const [slateJobId, setSlateJobId] = useState("");
+  const [fetchSlateStatus, setFetchSlateStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [lockStatus, setLockStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [resolveStatus, setResolveStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [slateJobMessage, setSlateJobMessage] = useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +279,73 @@ function AdminSimulator() {
     setSeedStatus("idle");
     setSeedMessage(null);
     setClearStatus("idle");
+    setLockStatus("idle");
+    setResolveStatus("idle");
+    setSlateJobMessage(null);
+    setFetchSlateStatus("idle");
+  };
+
+  const handleFetchTodaySlate = async () => {
+    setFetchSlateStatus("loading");
+    setSlateJobMessage(null);
+    try {
+      const res = await fetch("/api/admin/slates/today", {
+        headers: { "x-admin-secret": adminSecret },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error as string) || "No slate found for today");
+      setSlateJobId(String((data as { slateId: number }).slateId));
+      setFetchSlateStatus("success");
+    } catch (err: unknown) {
+      setFetchSlateStatus("error");
+      setSlateJobMessage(err instanceof Error ? err.message : "Failed to fetch today's slate");
+    }
+  };
+
+  const handleLockSlate = async () => {
+    if (!slateJobId) return;
+    setLockStatus("loading");
+    setResolveStatus("idle");
+    setSlateJobMessage(null);
+    try {
+      const res = await fetch(`/api/admin/slates/${slateJobId}/lock`, {
+        method: "POST",
+        headers: { "x-admin-secret": adminSecret },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error as string) || "Lock job failed");
+      const d = data as { globalEntries: number; leagueSessionsCreated: number; byeEntriesCreated: number };
+      setLockStatus("success");
+      setSlateJobMessage(
+        `Lock complete — ${d.globalEntries} global entries, ${d.leagueSessionsCreated} league sessions, ${d.byeEntriesCreated} bye entries.`
+      );
+    } catch (err: unknown) {
+      setLockStatus("error");
+      setSlateJobMessage(err instanceof Error ? err.message : "Lock job failed");
+    }
+  };
+
+  const handleResolveSlate = async () => {
+    if (!slateJobId) return;
+    setResolveStatus("loading");
+    setLockStatus("idle");
+    setSlateJobMessage(null);
+    try {
+      const res = await fetch(`/api/admin/slates/${slateJobId}/resolve`, {
+        method: "POST",
+        headers: { "x-admin-secret": adminSecret },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error as string) || "Resolution job failed");
+      const d = data as { entriesScored: number; h2hResultsWritten: number; leaguesRebuilt: number };
+      setResolveStatus("success");
+      setSlateJobMessage(
+        `Resolution complete — ${d.entriesScored} entries scored, ${d.h2hResultsWritten} H2H results written, ${d.leaguesRebuilt} league(s) rebuilt.`
+      );
+    } catch (err: unknown) {
+      setResolveStatus("error");
+      setSlateJobMessage(err instanceof Error ? err.message : "Resolution job failed");
+    }
   };
 
   const handleSeedData = async () => {
@@ -927,6 +1000,92 @@ function AdminSimulator() {
                   )}
                   <span className="text-[10px] text-muted-foreground/50">demo@fullcourtpress.app</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Slate Jobs Panel */}
+            <div className="border border-border rounded-lg bg-card overflow-hidden" data-testid="slate-jobs-panel">
+              <div className="bg-secondary/30 px-5 py-3 border-b border-border flex items-center gap-3">
+                <Lock className="h-4 w-4 text-primary" />
+                <span className="text-sm font-bold uppercase tracking-widest">Slate Jobs</span>
+              </div>
+              <div className="p-5 space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  Run the lock job (creates sessions at tip-off) or the resolution job (scores entries, writes H2H results, rebuilds standings) for any slate.
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-3 items-end">
+                  <div className="flex-1 space-y-1">
+                    <label className="text-xs uppercase tracking-widest text-muted-foreground font-medium">Slate ID</label>
+                    <input
+                      type="number"
+                      value={slateJobId}
+                      onChange={(e) => setSlateJobId(e.target.value)}
+                      placeholder="Enter slate ID..."
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                      data-testid="input-slate-id"
+                    />
+                  </div>
+                  <button
+                    onClick={handleFetchTodaySlate}
+                    disabled={fetchSlateStatus === "loading"}
+                    className="inline-flex items-center justify-center rounded-md text-sm font-medium bg-secondary text-secondary-foreground hover:bg-secondary/80 h-9 px-4 whitespace-nowrap transition-colors disabled:opacity-50"
+                    data-testid="button-fetch-today-slate"
+                  >
+                    {fetchSlateStatus === "loading" ? (
+                      <><Activity className="h-3.5 w-3.5 animate-spin mr-2" /> Fetching...</>
+                    ) : fetchSlateStatus === "success" ? (
+                      <><CheckCircle2 className="h-3.5 w-3.5 mr-2" /> Today: #{slateJobId}</>
+                    ) : (
+                      <>Today's Slate</>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    onClick={handleLockSlate}
+                    disabled={!slateJobId || lockStatus === "loading" || resolveStatus === "loading"}
+                    className="inline-flex items-center justify-center rounded-md text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-5 uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-1"
+                    data-testid="button-lock-slate"
+                  >
+                    {lockStatus === "loading" ? (
+                      <><Activity className="h-3.5 w-3.5 animate-spin mr-2" /> Locking...</>
+                    ) : lockStatus === "success" ? (
+                      <><CheckCircle2 className="h-3.5 w-3.5 mr-2" /> Re-lock</>
+                    ) : (
+                      <><Lock className="h-3.5 w-3.5 mr-2" /> Lock Slate</>
+                    )}
+                  </button>
+                  <button
+                    onClick={handleResolveSlate}
+                    disabled={!slateJobId || lockStatus === "loading" || resolveStatus === "loading"}
+                    className="inline-flex items-center justify-center rounded-md text-sm font-bold bg-secondary text-secondary-foreground hover:bg-secondary/80 h-9 px-5 uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-1"
+                    data-testid="button-resolve-slate"
+                  >
+                    {resolveStatus === "loading" ? (
+                      <><Activity className="h-3.5 w-3.5 animate-spin mr-2" /> Resolving...</>
+                    ) : resolveStatus === "success" ? (
+                      <><CheckCircle2 className="h-3.5 w-3.5 mr-2" /> Re-resolve</>
+                    ) : (
+                      <><Play className="h-3.5 w-3.5 mr-2" /> Resolve Slate</>
+                    )}
+                  </button>
+                </div>
+
+                {(lockStatus === "success" || resolveStatus === "success") && slateJobMessage && (
+                  <div className="bg-primary/10 border border-primary/20 rounded-md p-3 text-xs text-primary flex items-start gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                    <span>{slateJobMessage}</span>
+                  </div>
+                )}
+
+                {(lockStatus === "error" || resolveStatus === "error" || fetchSlateStatus === "error") && slateJobMessage && (
+                  <div className="bg-destructive/10 border border-destructive/20 rounded-md p-3 text-xs text-destructive flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                    <span>{slateJobMessage}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
