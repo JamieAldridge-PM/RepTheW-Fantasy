@@ -46,6 +46,10 @@ import type {
   GoogleAuthRequest,
   HealthStatus,
   JoinLeagueRequest,
+  JoinLeagueResponse,
+  RemoveLeagueMemberResponse,
+  ApproveLeagueMemberResponse,
+  LeaguePendingMember,
   LeaderboardEntry,
   League,
   LeagueCurrentMatchup,
@@ -3206,14 +3210,14 @@ export const getJoinLeagueUrl = (inviteCode: string) => {
 
 export const joinLeague = async (
   inviteCode: string,
-  joinLeagueRequest: JoinLeagueRequest,
+  joinLeagueRequest?: JoinLeagueRequest,
   options?: RequestInit,
-): Promise<League> => {
-  return customFetch<League>(getJoinLeagueUrl(inviteCode), {
+): Promise<JoinLeagueResponse> => {
+  return customFetch<JoinLeagueResponse>(getJoinLeagueUrl(inviteCode), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(joinLeagueRequest),
+    body: JSON.stringify(joinLeagueRequest ?? {}),
   });
 };
 
@@ -3224,14 +3228,14 @@ export const getJoinLeagueMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof joinLeague>>,
     TError,
-    { inviteCode: string; data: BodyType<JoinLeagueRequest> },
+    { inviteCode: string; data?: BodyType<JoinLeagueRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof joinLeague>>,
   TError,
-  { inviteCode: string; data: BodyType<JoinLeagueRequest> },
+  { inviteCode: string; data?: BodyType<JoinLeagueRequest> },
   TContext
 > => {
   const mutationKey = ["joinLeague"];
@@ -3245,7 +3249,7 @@ export const getJoinLeagueMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof joinLeague>>,
-    { inviteCode: string; data: BodyType<JoinLeagueRequest> }
+    { inviteCode: string; data?: BodyType<JoinLeagueRequest> }
   > = (props) => {
     const { inviteCode, data } = props ?? {};
 
@@ -3271,17 +3275,181 @@ export const useJoinLeague = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof joinLeague>>,
     TError,
-    { inviteCode: string; data: BodyType<JoinLeagueRequest> },
+    { inviteCode: string; data?: BodyType<JoinLeagueRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof joinLeague>>,
   TError,
-  { inviteCode: string; data: BodyType<JoinLeagueRequest> },
+  { inviteCode: string; data?: BodyType<JoinLeagueRequest> },
   TContext
 > => {
   return useMutation(getJoinLeagueMutationOptions(options));
+};
+
+export const getApproveLeagueMemberUrl = (leagueId: number, userId: number) =>
+  `/api/leagues/${leagueId}/members/${userId}/approve`;
+
+export const approveLeagueMember = async (
+  leagueId: number,
+  userId: number,
+  options?: RequestInit,
+): Promise<ApproveLeagueMemberResponse> => {
+  return customFetch<ApproveLeagueMemberResponse>(
+    getApproveLeagueMemberUrl(leagueId, userId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getApproveLeagueMemberMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveLeagueMember>>,
+    TError,
+    { leagueId: number; userId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveLeagueMember>>,
+  TError,
+  { leagueId: number; userId: number },
+  TContext
+> => {
+  const mutationKey = ["approveLeagueMember"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveLeagueMember>>,
+    { leagueId: number; userId: number }
+  > = (props) => {
+    const { leagueId, userId } = props ?? {};
+    return approveLeagueMember(leagueId, userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveLeagueMemberMutationResult = NonNullable<
+  Awaited<ReturnType<typeof approveLeagueMember>>
+>;
+export type ApproveLeagueMemberMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Approve a pending league member (creator only)
+ */
+export const useApproveLeagueMember = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveLeagueMember>>,
+    TError,
+    { leagueId: number; userId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof approveLeagueMember>>,
+  TError,
+  { leagueId: number; userId: number },
+  TContext
+> => {
+  return useMutation(getApproveLeagueMemberMutationOptions(options));
+};
+
+export const getRemoveLeagueMemberUrl = (leagueId: number, userId: number) =>
+  `/api/leagues/${leagueId}/members/${userId}`;
+
+export const removeLeagueMember = async (
+  leagueId: number,
+  userId: number,
+  options?: RequestInit,
+): Promise<RemoveLeagueMemberResponse> => {
+  return customFetch<RemoveLeagueMemberResponse>(
+    getRemoveLeagueMemberUrl(leagueId, userId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getRemoveLeagueMemberMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeLeagueMember>>,
+    TError,
+    { leagueId: number; userId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeLeagueMember>>,
+  TError,
+  { leagueId: number; userId: number },
+  TContext
+> => {
+  const mutationKey = ["removeLeagueMember"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeLeagueMember>>,
+    { leagueId: number; userId: number }
+  > = (props) => {
+    const { leagueId, userId } = props ?? {};
+    return removeLeagueMember(leagueId, userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveLeagueMemberMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeLeagueMember>>
+>;
+export type RemoveLeagueMemberMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove a member from a league (creator or self)
+ */
+export const useRemoveLeagueMember = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeLeagueMember>>,
+    TError,
+    { leagueId: number; userId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof removeLeagueMember>>,
+  TError,
+  { leagueId: number; userId: number },
+  TContext
+> => {
+  return useMutation(getRemoveLeagueMemberMutationOptions(options));
 };
 
 /**

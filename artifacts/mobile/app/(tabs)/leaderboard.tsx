@@ -31,6 +31,8 @@ import {
   useGetLeagueResults,
   useCreateLeague,
   useJoinLeague,
+  useRemoveLeagueMember,
+  useApproveLeagueMember,
   useGetFuturesMarkets,
 } from "@workspace/api-client-react";
 import type { FuturesMarketSummary, LeagueCurrentMatchup, LeagueStanding, LeagueH2HResult } from "@workspace/api-client-react";
@@ -62,43 +64,47 @@ export default function LeaderboardScreen() {
   );
 
   const { data: myLeagues, isLoading: leaguesLoading, refetch: refetchLeagues } = useGetMyLeagues(
-    { userId: user?.userId ?? 0 },
+    {},
     { query: { enabled: activeTab === "leagues" && !!user } }
   );
 
-  const { data: selectedLeague } = useGetLeague(
+  const isSelectedLeaguePending = myLeagues?.find(l => l.id === selectedLeagueId)?.myStatus === "pending";
+
+  const { data: selectedLeague, refetch: refetchSelectedLeague } = useGetLeague(
     selectedLeagueId ?? 0,
-    { query: { enabled: selectedLeagueId !== null } }
+    { query: { enabled: selectedLeagueId !== null && !!user } }
   );
 
   const { data: leagueLeaderboard } = useGetLeagueLeaderboard(
     selectedLeagueId ?? 0,
-    { query: { enabled: selectedLeagueId !== null } }
+    { query: { enabled: selectedLeagueId !== null && !!user && !isSelectedLeaguePending } }
   );
 
-  const { data: leagueDayPicks } = useGetLeagueDayPicks(
+  const { data: leagueDayPicks, refetch: refetchLeagueDayPicks } = useGetLeagueDayPicks(
     selectedLeagueId ?? 0,
-    { userId: user?.userId ?? 0 },
-    { query: { enabled: selectedLeagueId !== null && !!user } }
+    {},
+    { query: { enabled: selectedLeagueId !== null && !!user && !isSelectedLeaguePending } }
   );
 
-  const { data: leagueCurrentMatchup } = useGetLeagueCurrentMatchup(
+  const { data: leagueCurrentMatchup, refetch: refetchLeagueCurrentMatchup } = useGetLeagueCurrentMatchup(
     selectedLeagueId ?? 0,
-    { query: { enabled: selectedLeagueId !== null && !!user, refetchInterval: 30_000 } }
+    { query: { enabled: selectedLeagueId !== null && !!user && !isSelectedLeaguePending, refetchInterval: 30_000 } }
   );
 
-  const { data: leagueStandings } = useGetLeagueStandings(
+  const { data: leagueStandings, refetch: refetchLeagueStandings } = useGetLeagueStandings(
     selectedLeagueId ?? 0,
-    { query: { enabled: selectedLeagueId !== null && !!user } }
+    { query: { enabled: selectedLeagueId !== null && !!user && !isSelectedLeaguePending } }
   );
 
-  const { data: leagueResults } = useGetLeagueResults(
+  const { data: leagueResults, refetch: refetchLeagueResults } = useGetLeagueResults(
     selectedLeagueId ?? 0,
-    { query: { enabled: selectedLeagueId !== null && !!user } }
+    { query: { enabled: selectedLeagueId !== null && !!user && !isSelectedLeaguePending } }
   );
 
   const createLeagueMutation = useCreateLeague();
   const joinLeagueMutation = useJoinLeague();
+  const removeLeagueMemberMutation = useRemoveLeagueMember();
+  const approveLeagueMemberMutation = useApproveLeagueMember();
 
   const { data: futuresMarkets, isLoading: futuresLoading, refetch: refetchFutures } = useGetFuturesMarkets({
     query: { enabled: activeTab === "futures" && !!user },
@@ -110,7 +116,6 @@ export default function LeaderboardScreen() {
       const result = await createLeagueMutation.mutateAsync({
         data: {
           name: leagueName.trim(),
-          userId: user.userId,
         },
       });
       setLeagueName("");
@@ -141,11 +146,10 @@ export default function LeaderboardScreen() {
     try {
       const result = await joinLeagueMutation.mutateAsync({
         inviteCode: joinCode.trim().toLowerCase(),
-        data: { userId: user.userId },
       });
       setJoinCode("");
       setShowJoinModal(false);
-      refetchLeagues();
+      await refetchLeagues();
       setActiveTab("leagues");
       setSelectedLeagueId(result.id);
     } catch {
@@ -156,6 +160,52 @@ export default function LeaderboardScreen() {
   const handleShareLeague = (inviteCode: string) => {
     const inviteUrl = `https://app.wnba-picks.com/join/${inviteCode}`;
     Share.share({ message: `Join my WNBA picks league! Use code ${inviteCode} or visit ${inviteUrl}` });
+  };
+
+  const handleRemoveMember = (leagueId: number, memberId: number, memberName: string, isSelf: boolean) => {
+    const title = isSelf ? "Leave League" : "Remove Member";
+    const message = isSelf
+      ? "Are you sure you want to leave this league? You'll lose your standings and match history."
+      : `Remove ${memberName} from this league?`;
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: isSelf ? "Leave" : "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await removeLeagueMemberMutation.mutateAsync({ leagueId, userId: memberId });
+            if (isSelf) {
+              setSelectedLeagueId(null);
+              refetchLeagues();
+            } else {
+              refetchLeagues();
+              refetchSelectedLeague();
+              refetchLeagueStandings();
+              refetchLeagueResults();
+              refetchLeagueDayPicks();
+              refetchLeagueCurrentMatchup();
+            }
+          } catch {
+            Alert.alert("Error", "Failed to remove member. Please try again.");
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleApproveMember = async (leagueId: number, memberId: number, memberName: string) => {
+    try {
+      await approveLeagueMemberMutation.mutateAsync({ leagueId, userId: memberId });
+      refetchSelectedLeague();
+      refetchLeagues();
+      refetchLeagueStandings();
+      refetchLeagueCurrentMatchup();
+      refetchLeagueResults();
+      refetchLeagueDayPicks();
+    } catch {
+      Alert.alert("Error", `Failed to approve ${memberName}. Please try again.`);
+    }
   };
 
   const getRankEmoji = (rank: number) => {
@@ -453,7 +503,7 @@ export default function LeaderboardScreen() {
   };
 
   const renderLeagueDetail = () => {
-    if (!selectedLeague || !leagueLeaderboard) {
+    if (!selectedLeague || (!leagueLeaderboard && !isSelectedLeaguePending)) {
       return (
         <View style={styles.centerContainer}>
           <ActivityIndicator color={Colors.primary} />
@@ -465,6 +515,10 @@ export default function LeaderboardScreen() {
     const todayPicksMembers = leagueDayPicks?.members ?? [];
     const standings: LeagueStanding[] = leagueStandings ?? [];
     const results: LeagueH2HResult[] = leagueResults ?? [];
+
+    const currentLeagueInfo = myLeagues?.find((l) => l.id === selectedLeagueId);
+    const myStatus = currentLeagueInfo?.myStatus ?? "active";
+    const isPending = myStatus === "pending";
 
     return (
       <>
@@ -491,12 +545,162 @@ export default function LeaderboardScreen() {
         </View>
 
         <View style={[styles.inviteCodeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.inviteCodeLabel, { color: colors.textSecondary }]}>INVITE CODE</Text>
-          <Text style={[styles.inviteCodeValue, { color: colors.text }]}>{selectedLeague.inviteCode}</Text>
+          <View style={styles.inviteCodeRow}>
+            <View>
+              <Text style={[styles.inviteCodeLabel, { color: colors.textSecondary }]}>INVITE CODE</Text>
+              <Text style={[styles.inviteCodeValue, { color: colors.text }]}>{selectedLeague.inviteCode}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.inviteCopyBtn, { backgroundColor: Colors.primary + "20" }]}
+              onPress={() => handleShareLeague(selectedLeague.inviteCode)}
+            >
+              <Feather name="share-2" size={14} color={Colors.primary} />
+              <Text style={[styles.inviteCopyBtnText, { color: Colors.primary }]}>Share</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {leagueCurrentMatchup && renderCurrentMatchupCard(leagueCurrentMatchup)}
+        {(() => {
+          const isCreator = user?.userId === selectedLeague.createdBy;
+          const members = selectedLeague.members ?? [];
+          const pendingMembers = selectedLeague.pendingMembers ?? [];
+          if (members.length === 0 && pendingMembers.length === 0) return null;
 
+          return (
+            <>
+              <View style={styles.dayPicksHeader}>
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>MEMBERS</Text>
+              </View>
+
+              {pendingMembers.length > 0 && isCreator && (
+                <View style={[styles.leaderboardCard, { backgroundColor: colors.card, borderColor: "#F59E0B60", borderWidth: 1.5, marginBottom: 12 }]}>
+                  <View style={[styles.leaderboardRow, { backgroundColor: "#F59E0B10", borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+                    <Feather name="clock" size={14} color="#F59E0B" />
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#F59E0B", marginLeft: 6 }}>
+                      {pendingMembers.length} pending approval
+                    </Text>
+                  </View>
+                  {pendingMembers.map((member, index) => (
+                    <View
+                      key={member.userId}
+                      style={[
+                        styles.leaderboardRow,
+                        index < pendingMembers.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                      ]}
+                    >
+                      <View style={[styles.memberAvatarSm, { backgroundColor: "#F59E0B" }]}>
+                        <Text style={styles.memberAvatarSmText}>{member.username.charAt(0).toUpperCase()}</Text>
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={[styles.usernameText, { color: colors.text }]} numberOfLines={1}>
+                          {member.username}
+                        </Text>
+                        <Text style={[styles.memberWeeklyScore, { color: colors.textSecondary }]}>Waiting for approval</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <TouchableOpacity
+                          style={[styles.removeMemberBtn, { borderColor: "#22C55E40", backgroundColor: "#22C55E10" }]}
+                          onPress={() => handleApproveMember(selectedLeagueId!, member.userId, member.username)}
+                        >
+                          <Text style={[styles.removeMemberBtnText, { color: "#22C55E" }]}>Approve</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.removeMemberBtn, { borderColor: "#EF444440" }]}
+                          onPress={() => handleRemoveMember(selectedLeagueId!, member.userId, member.username, false)}
+                        >
+                          <Text style={[styles.removeMemberBtnText, { color: "#EF4444" }]}>Dismiss</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {members.length > 0 && (
+                <View style={[styles.leaderboardCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}>
+                  {members.map((member, index) => {
+                    const isCurrentUser = member.userId === user?.userId;
+                    const canRemove = isCreator && !isCurrentUser;
+                    const canLeave = isCurrentUser && !isCreator;
+                    const weeklyScore = member.weeklyScore ? parseFloat(member.weeklyScore) : null;
+                    return (
+                      <View
+                        key={member.userId}
+                        style={[
+                          styles.leaderboardRow,
+                          isCurrentUser && { backgroundColor: Colors.primary + "10" },
+                          index < members.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                        ]}
+                      >
+                        <View style={[styles.memberAvatarSm, { backgroundColor: isCurrentUser ? Colors.primary : Colors.secondary }]}>
+                          <Text style={styles.memberAvatarSmText}>{member.username.charAt(0).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Text style={[styles.usernameText, { color: isCurrentUser ? Colors.primary : colors.text }]} numberOfLines={1}>
+                              {member.username}
+                            </Text>
+                            {isCurrentUser && (
+                              <View style={styles.youBadge}>
+                                <Text style={styles.youBadgeText}>You</Text>
+                              </View>
+                            )}
+                            {member.userId === selectedLeague.createdBy && (
+                              <View style={[styles.youBadge, { backgroundColor: Colors.secondary }]}>
+                                <Text style={styles.youBadgeText}>Owner</Text>
+                              </View>
+                            )}
+                          </View>
+                          {weeklyScore !== null && weeklyScore > 0 && (
+                            <Text style={[styles.memberWeeklyScore, { color: colors.textSecondary }]}>
+                              {weeklyScore.toFixed(1)} pts this week
+                            </Text>
+                          )}
+                        </View>
+                        {(canRemove || canLeave) && (
+                          <TouchableOpacity
+                            style={[styles.removeMemberBtn, { borderColor: canLeave ? colors.border : "#EF444440" }]}
+                            onPress={() => handleRemoveMember(
+                              selectedLeagueId!,
+                              member.userId,
+                              member.username,
+                              isCurrentUser
+                            )}
+                          >
+                            <Text style={[styles.removeMemberBtnText, { color: canLeave ? colors.textSecondary : "#EF4444" }]}>
+                              {canLeave ? "Leave" : "Remove"}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          );
+        })()}
+
+        {isPending && (
+          <View style={[styles.leaderboardCard, { backgroundColor: "#F59E0B10", borderColor: "#F59E0B60", borderWidth: 1.5, marginBottom: 16, padding: 16, alignItems: "center" }]}>
+            <Feather name="clock" size={22} color="#F59E0B" />
+            <Text style={{ fontFamily: "Inter_700Bold", fontSize: 15, color: "#F59E0B", marginTop: 8, marginBottom: 4 }}>Awaiting Approval</Text>
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textSecondary, textAlign: "center" }}>
+              The league creator needs to approve your membership before you can participate in matchups and see standings.
+            </Text>
+            <TouchableOpacity
+              style={[styles.removeButton, { marginTop: 12, paddingHorizontal: 16, borderColor: "#F59E0B80" }]}
+              onPress={() => user && handleRemoveMember(selectedLeagueId!, user.userId, "this league", true)}
+            >
+              <Text style={[styles.removeButtonText, { color: "#F59E0B" }]}>Cancel Request</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {!isPending && leagueCurrentMatchup && renderCurrentMatchupCard(leagueCurrentMatchup)}
+
+        {!isPending && (
+        <>
         <View style={styles.dayPicksHeader}>
           <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>STANDINGS</Text>
         </View>
@@ -721,6 +925,8 @@ export default function LeaderboardScreen() {
             </View>
           )}
         </View>
+        </>
+        )}
       </>
     );
   };
@@ -773,7 +979,14 @@ export default function LeaderboardScreen() {
                   <Feather name="award" size={20} color="#FFFFFF" />
                 </View>
                 <View style={styles.leagueListInfo}>
-                  <Text style={[styles.leagueListName, { color: colors.text }]}>{league.name}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={[styles.leagueListName, { color: colors.text }]}>{league.name}</Text>
+                    {league.myStatus === "pending" && (
+                      <View style={{ backgroundColor: "#F59E0B20", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#F59E0B" }}>Pending</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text style={[styles.leagueListSub, { color: colors.textSecondary }]}>
                     {league.memberCount ?? 1} {(league.memberCount ?? 1) === 1 ? "member" : "members"} · {league.inviteCode}
                   </Text>
@@ -1285,9 +1498,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
   },
   inviteCodeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
@@ -1302,6 +1512,50 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: "Inter_700Bold",
     letterSpacing: 1,
+  },
+  inviteCodeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  inviteCopyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  inviteCopyBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  memberAvatarSm: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  memberAvatarSmText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+  },
+  memberWeeklyScore: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  removeMemberBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  removeMemberBtnText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
   },
   emptyLeagueMembers: {
     padding: 24,

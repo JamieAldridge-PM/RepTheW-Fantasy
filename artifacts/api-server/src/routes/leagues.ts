@@ -32,12 +32,13 @@ function generateInviteCode(): string {
 
 const router: IRouter = Router();
 
-router.post("/leagues", async (req, res): Promise<void> => {
+router.post("/leagues", requireAuth, async (req, res): Promise<void> => {
   try {
-    const { name, userId } = req.body;
+    const { name } = req.body;
+    const userId = req.user!.userId;
 
-    if (!name || !userId) {
-      res.status(400).json({ error: "name and userId are required" });
+    if (!name) {
+      res.status(400).json({ error: "name is required" });
       return;
     }
 
@@ -76,13 +77,9 @@ router.post("/leagues", async (req, res): Promise<void> => {
   }
 });
 
-router.get("/leagues/mine", async (req, res): Promise<void> => {
+router.get("/leagues/mine", requireAuth, async (req, res): Promise<void> => {
   try {
-    const userId = parseInt(req.query.userId as string);
-    if (isNaN(userId)) {
-      res.status(400).json({ error: "userId is required" });
-      return;
-    }
+    const userId = req.user!.userId;
 
     const memberships = await db
       .select({ leagueId: leagueMembersTable.leagueId })
@@ -101,32 +98,49 @@ router.get("/leagues/mine", async (req, res): Promise<void> => {
       .from(leaguesTable)
       .where(inArray(leaguesTable.id, leagueIds));
 
+    // Count only active members for the member count badge
     const memberCounts = await db
       .select({ leagueId: leagueMembersTable.leagueId })
       .from(leagueMembersTable)
-      .where(inArray(leagueMembersTable.leagueId, leagueIds));
+      .where(
+        and(
+          inArray(leagueMembersTable.leagueId, leagueIds),
+          eq(leagueMembersTable.status, "active")
+        )
+      );
 
     const countMap = new Map<number, number>();
     for (const m of memberCounts) {
       countMap.set(m.leagueId, (countMap.get(m.leagueId) ?? 0) + 1);
     }
 
-    res.json(leagues.map((l) => ({ ...l, memberCount: countMap.get(l.id) ?? 1 })));
+    // Include user's own status in each league (so pending users can see their status)
+    const myMemberships = await db
+      .select({ leagueId: leagueMembersTable.leagueId, status: leagueMembersTable.status })
+      .from(leagueMembersTable)
+      .where(
+        and(
+          inArray(leagueMembersTable.leagueId, leagueIds),
+          eq(leagueMembersTable.userId, userId)
+        )
+      );
+    const myStatusMap = new Map(myMemberships.map((m) => [m.leagueId, m.status]));
+
+    res.json(leagues.map((l) => ({
+      ...l,
+      memberCount: countMap.get(l.id) ?? 1,
+      myStatus: myStatusMap.get(l.id) ?? "active",
+    })));
   } catch (err) {
     req.log.error({ err }, "Failed to get leagues");
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
+router.post("/leagues/join/:inviteCode", requireAuth, async (req, res): Promise<void> => {
   try {
     const { inviteCode } = req.params;
-    const { userId } = req.body;
-
-    if (!userId) {
-      res.status(400).json({ error: "userId is required" });
-      return;
-    }
+    const userId = req.user!.userId;
 
     const leagues = await db
       .select()
@@ -154,27 +168,120 @@ router.post("/leagues/join/:inviteCode", async (req, res): Promise<void> => {
       const members = await db
         .select()
         .from(leagueMembersTable)
-        .where(eq(leagueMembersTable.leagueId, league.id));
-      res.json({ ...league, memberCount: members.length });
+        .where(
+          and(
+            eq(leagueMembersTable.leagueId, league.id),
+            eq(leagueMembersTable.status, "active")
+          )
+        );
+      res.json({ ...league, memberCount: members.length, status: existing[0].status });
       return;
     }
 
-    await db.insert(leagueMembersTable).values({ leagueId: league.id, userId });
+    // New joins are pending until the creator approves them.
+    // The creator joining their own league is immediately active (done at creation time).
+    await db.insert(leagueMembersTable).values({
+      leagueId: league.id,
+      userId,
+      status: "pending",
+    });
 
-    const members = await db
+    const activeMembers = await db
       .select()
       .from(leagueMembersTable)
-      .where(eq(leagueMembersTable.leagueId, league.id));
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, league.id),
+          eq(leagueMembersTable.status, "active")
+        )
+      );
 
-    const memberIds = members.map((m) => m.userId);
-
-    // Regenerate the full schedule with the updated roster. Awaited so the
-    // response is only sent after the schedule is in a consistent state.
-    await generateAndStoreSchedule(league.id, memberIds);
-
-    res.json({ ...league, memberCount: members.length });
+    res.json({ ...league, memberCount: activeMembers.length, status: "pending" });
   } catch (err) {
     req.log.error({ err }, "Failed to join league");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * Approve a pending league member.
+ * Only the league creator can approve members.
+ */
+router.post("/leagues/:leagueId/members/:userId/approve", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const leagueId = parseInt(req.params.leagueId as string);
+    const userId = parseInt(req.params.userId as string);
+
+    if (isNaN(leagueId) || isNaN(userId)) {
+      res.status(400).json({ error: "Invalid leagueId or userId" });
+      return;
+    }
+
+    const requestingUserId = req.user!.userId;
+
+    const leagueRows = await db
+      .select()
+      .from(leaguesTable)
+      .where(eq(leaguesTable.id, leagueId));
+
+    if (leagueRows.length === 0) {
+      res.status(404).json({ error: "League not found" });
+      return;
+    }
+
+    const league = leagueRows[0];
+
+    if (requestingUserId !== league.createdBy) {
+      res.status(403).json({ error: "Only the league creator can approve members" });
+      return;
+    }
+
+    const memberRows = await db
+      .select()
+      .from(leagueMembersTable)
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.userId, userId)
+        )
+      );
+
+    if (memberRows.length === 0) {
+      res.status(404).json({ error: "User is not a member of this league" });
+      return;
+    }
+
+    if (memberRows[0].status === "active") {
+      res.json({ leagueId, userId, status: "active" });
+      return;
+    }
+
+    await db
+      .update(leagueMembersTable)
+      .set({ status: "active" })
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.userId, userId)
+        )
+      );
+
+    // Now regenerate schedule with all active members including the newly approved one
+    const activeMembers = await db
+      .select({ userId: leagueMembersTable.userId })
+      .from(leagueMembersTable)
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.status, "active")
+        )
+      );
+
+    await generateAndStoreSchedule(leagueId, activeMembers.map((m) => m.userId));
+
+    res.json({ leagueId, userId, status: "active" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to approve league member");
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -218,6 +325,12 @@ router.delete("/leagues/:leagueId/members/:userId", requireAuth, async (req, res
       return;
     }
 
+    // Prevent the league creator from removing themselves — that would orphan the league
+    if (isSelf && isOwner) {
+      res.status(403).json({ error: "League creator cannot remove themselves. Transfer ownership first or delete the league." });
+      return;
+    }
+
     const membersBefore = await db
       .select()
       .from(leagueMembersTable)
@@ -229,6 +342,9 @@ router.delete("/leagues/:leagueId/members/:userId", requireAuth, async (req, res
       return;
     }
 
+    const removedMember = membersBefore.find((m) => m.userId === userId)!;
+    const removedWasActive = removedMember.status === "active";
+
     await db
       .delete(leagueMembersTable)
       .where(
@@ -238,41 +354,44 @@ router.delete("/leagues/:leagueId/members/:userId", requireAuth, async (req, res
         )
       );
 
-    const remainingMemberIds = membersBefore
-      .filter((m) => m.userId !== userId)
+    // Only active members participate in round-robin schedules.
+    // If the removed user was pending (never scheduled), skip schedule mutation
+    // entirely — dismissing a pending request must not reshuffle active matchups.
+    const remainingActiveIds = membersBefore
+      .filter((m) => m.userId !== userId && m.status === "active")
       .map((m) => m.userId);
 
-    // Void or regenerate unplayed rounds. Awaited so response is only sent
-    // after schedule is in a consistent state.
-    await handleMemberLeave(leagueId, userId, remainingMemberIds);
+    if (removedWasActive) {
+      // Void or regenerate unplayed rounds. Awaited so response is only sent
+      // after schedule is in a consistent state.
+      await handleMemberLeave(leagueId, userId, remainingActiveIds);
+    }
 
-    res.json({ leagueId, userId, remainingMembers: remainingMemberIds.length });
+    res.json({ leagueId, userId, remainingMembers: remainingActiveIds.length });
   } catch (err) {
     req.log.error({ err }, "Failed to remove league member");
     res.status(500).json({ error: "Internal server error" });
   }
 });
 
-router.get("/leagues/:leagueId/picks", async (req, res): Promise<void> => {
+router.get("/leagues/:leagueId/picks", requireAuth, async (req, res): Promise<void> => {
   try {
-    const leagueId = parseInt(req.params.leagueId);
+    const leagueId = parseInt(req.params.leagueId as string);
     if (isNaN(leagueId)) {
       res.status(400).json({ error: "Invalid league ID" });
       return;
     }
 
-    const requestingUserId = parseInt(req.query.userId as string);
-    if (isNaN(requestingUserId)) {
-      res.status(403).json({ error: "userId is required to view league picks" });
-      return;
-    }
+    const requestingUserId = req.user!.userId;
+
     const membership = await db
       .select({ id: leagueMembersTable.id })
       .from(leagueMembersTable)
       .where(
         and(
           eq(leagueMembersTable.leagueId, leagueId),
-          eq(leagueMembersTable.userId, requestingUserId)
+          eq(leagueMembersTable.userId, requestingUserId),
+          eq(leagueMembersTable.status, "active")
         )
       );
     if (membership.length === 0) {
@@ -315,7 +434,7 @@ router.get("/leagues/:leagueId/picks", async (req, res): Promise<void> => {
       })
       .from(leagueMembersTable)
       .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
-      .where(eq(leagueMembersTable.leagueId, leagueId));
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.status, "active")));
 
     if (members.length === 0) {
       res.json({ date, locked, members: [] });
@@ -397,11 +516,11 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
       return;
     }
 
-    // Verify membership
+    // Verify membership (only active members can access matchup)
     const membership = await db
       .select({ id: leagueMembersTable.id })
       .from(leagueMembersTable)
-      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId), eq(leagueMembersTable.status, "active")));
     if (membership.length === 0) {
       res.status(403).json({ error: "Not a member of this league" });
       return;
@@ -646,17 +765,17 @@ router.get("/leagues/:leagueId/standings", requireAuth, async (req, res): Promis
       return;
     }
 
-    // Verify membership
+    // Verify membership (only active members can access standings)
     const membership = await db
       .select({ id: leagueMembersTable.id })
       .from(leagueMembersTable)
-      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId), eq(leagueMembersTable.status, "active")));
     if (membership.length === 0) {
       res.status(403).json({ error: "Not a member of this league" });
       return;
     }
 
-    // Get all league members
+    // Get all active league members for standings
     const members = await db
       .select({
         userId: leagueMembersTable.userId,
@@ -664,7 +783,7 @@ router.get("/leagues/:leagueId/standings", requireAuth, async (req, res): Promis
       })
       .from(leagueMembersTable)
       .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
-      .where(eq(leagueMembersTable.leagueId, leagueId));
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.status, "active")));
 
     if (members.length === 0) {
       res.json([]);
@@ -723,11 +842,11 @@ router.get("/leagues/:leagueId/results", requireAuth, async (req, res): Promise<
       return;
     }
 
-    // Verify membership
+    // Verify membership (only active members can access results)
     const membership = await db
       .select({ id: leagueMembersTable.id })
       .from(leagueMembersTable)
-      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId)));
+      .where(and(eq(leagueMembersTable.leagueId, leagueId), eq(leagueMembersTable.userId, userId), eq(leagueMembersTable.status, "active")));
     if (membership.length === 0) {
       res.status(403).json({ error: "Not a member of this league" });
       return;
@@ -885,13 +1004,15 @@ router.get("/leagues/:leagueId/results", requireAuth, async (req, res): Promise<
   }
 });
 
-router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
+router.get("/leagues/:leagueId", requireAuth, async (req, res): Promise<void> => {
   try {
     const leagueId = parseInt(req.params.leagueId);
     if (isNaN(leagueId)) {
       res.status(400).json({ error: "Invalid league ID" });
       return;
     }
+
+    const requestingUserId = req.user!.userId;
 
     const leagues = await db
       .select()
@@ -903,15 +1024,28 @@ router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
       return;
     }
 
-    const members = await db
+    const allMembers = await db
       .select({
         userId: leagueMembersTable.userId,
         joinedAt: leagueMembersTable.joinedAt,
         username: usersTable.username,
+        status: leagueMembersTable.status,
       })
       .from(leagueMembersTable)
       .innerJoin(usersTable, eq(leagueMembersTable.userId, usersTable.id))
       .where(eq(leagueMembersTable.leagueId, leagueId));
+
+    // Only members (active or pending) may view league details
+    const requesterMembership = allMembers.find((m) => m.userId === requestingUserId);
+    if (!requesterMembership) {
+      res.status(403).json({ error: "Not a member of this league" });
+      return;
+    }
+
+    const isCreator = requestingUserId === leagues[0].createdBy;
+    const activeMembers = allMembers.filter((m) => m.status === "active");
+    // Only the creator can see the pending queue
+    const pendingMembers = isCreator ? allMembers.filter((m) => m.status === "pending") : [];
 
     const now = new Date();
     const day = now.getDay();
@@ -922,10 +1056,10 @@ router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
     const weekEnd = new Date(monday);
     weekEnd.setDate(weekEnd.getDate() + 7);
 
-    const memberIds = members.map((m) => m.userId);
+    const activeMemberIds = activeMembers.map((m) => m.userId);
     let weeklyScoreMap = new Map<number, string>();
 
-    if (memberIds.length > 0) {
+    if (activeMemberIds.length > 0) {
       const scores = await db
         .select({
           userId: lineupsTable.userId,
@@ -934,7 +1068,7 @@ router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
         .from(lineupsTable)
         .innerJoin(slatesTable, sql`${lineupsTable.slateId} = ${slatesTable.id}`)
         .where(
-          sql`${lineupsTable.userId} IN (${sql.join(memberIds.map((id) => sql`${id}`), sql`, `)}) AND ${slatesTable.gameDate} >= ${monday.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
+          sql`${lineupsTable.userId} IN (${sql.join(activeMemberIds.map((id) => sql`${id}`), sql`, `)}) AND ${slatesTable.gameDate} >= ${monday.toISOString().split("T")[0]} AND ${slatesTable.gameDate} < ${weekEnd.toISOString().split("T")[0]}`
         )
         .groupBy(lineupsTable.userId);
 
@@ -945,11 +1079,18 @@ router.get("/leagues/:leagueId", async (req, res): Promise<void> => {
 
     res.json({
       ...leagues[0],
-      members: members.map((m) => ({
+      members: activeMembers.map((m) => ({
         userId: m.userId,
         username: m.username,
         joinedAt: m.joinedAt,
         weeklyScore: weeklyScoreMap.get(m.userId) ?? null,
+        status: "active",
+      })),
+      pendingMembers: pendingMembers.map((m) => ({
+        userId: m.userId,
+        username: m.username,
+        joinedAt: m.joinedAt,
+        status: "pending",
       })),
     });
   } catch (err) {

@@ -269,6 +269,7 @@ export interface League {
   inviteCode: string;
   createdAt: string;
   memberCount?: number;
+  myStatus?: string;
 }
 
 export interface LeagueMember {
@@ -276,6 +277,7 @@ export interface LeagueMember {
   username: string;
   joinedAt: string;
   weeklyScore?: string | null;
+  status?: string;
 }
 
 export interface LeagueWithMembers {
@@ -285,6 +287,7 @@ export interface LeagueWithMembers {
   inviteCode: string;
   createdAt: string;
   members: LeagueMember[];
+  pendingMembers: LeaguePendingMember[];
 }
 
 export type LeagueCurrentMatchupState =
@@ -362,11 +365,37 @@ export interface LeagueH2HResult {
 
 export interface CreateLeagueRequest {
   name: string;
-  userId: number;
+  /** @deprecated Identity is derived from the bearer token */
+  userId?: number;
 }
 
 export interface JoinLeagueRequest {
+  /** @deprecated Identity is derived from the bearer token */
+  userId?: number;
+}
+
+export interface JoinLeagueResponse extends League {
+  /** Caller's membership status after joining ('active' or 'pending') */
+  status: string;
+}
+
+export interface RemoveLeagueMemberResponse {
+  leagueId: number;
   userId: number;
+  remainingMembers: number;
+}
+
+export interface ApproveLeagueMemberResponse {
+  leagueId: number;
+  userId: number;
+  status: string;
+}
+
+export interface LeaguePendingMember {
+  userId: number;
+  username: string;
+  joinedAt: string;
+  status: string;
 }
 
 export interface StatLineInput {
@@ -646,7 +675,8 @@ export type GetGlobalLeaderboardParams = {
 };
 
 export type GetMyLeaguesParams = {
-  userId: number;
+  /** @deprecated Identity is derived from the bearer token */
+  userId?: number;
 };
 
 export type GetLeagueDayPicksParams = {
@@ -655,9 +685,9 @@ export type GetLeagueDayPicksParams = {
    */
   date?: string;
   /**
-   * Requesting user ID (used to verify league membership)
+   * @deprecated Identity is derived from the bearer token
    */
-  userId: number;
+  userId?: number;
 };
 
 export type GetLiveOpponentsParams = {

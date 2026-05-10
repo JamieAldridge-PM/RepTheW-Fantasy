@@ -6,7 +6,8 @@ import {
   usersTable,
   leagueMembersTable,
 } from "@workspace/db";
-import { desc, sql, eq } from "drizzle-orm";
+import { desc, sql, eq, and } from "drizzle-orm";
+import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -61,11 +62,27 @@ router.get("/leaderboard/global", async (req, res): Promise<void> => {
   }
 });
 
-router.get("/leaderboard/league/:leagueId", async (req, res): Promise<void> => {
+router.get("/leaderboard/league/:leagueId", requireAuth, async (req, res): Promise<void> => {
   try {
-    const leagueId = parseInt(req.params.leagueId);
+    const leagueId = parseInt(req.params.leagueId as string);
     if (isNaN(leagueId)) {
       res.status(400).json({ error: "Invalid league ID" });
+      return;
+    }
+
+    const requestingUserId = req.user!.userId;
+    const membership = await db
+      .select({ id: leagueMembersTable.id })
+      .from(leagueMembersTable)
+      .where(
+        and(
+          eq(leagueMembersTable.leagueId, leagueId),
+          eq(leagueMembersTable.userId, requestingUserId),
+          eq(leagueMembersTable.status, "active")
+        )
+      );
+    if (membership.length === 0) {
+      res.status(403).json({ error: "Not an active member of this league" });
       return;
     }
 
@@ -88,7 +105,7 @@ router.get("/leaderboard/league/:leagueId", async (req, res): Promise<void> => {
       LEFT JOIN slates s ON s.id = l.slate_id
         AND s.game_date >= ${weekStartStr}
         AND s.game_date < ${weekEndStr}
-      WHERE lm.league_id = ${leagueId}
+      WHERE lm.league_id = ${leagueId} AND lm.status = 'active'
       GROUP BY u.id, u.username
       ORDER BY COALESCE(SUM(CAST(l.total_score AS NUMERIC)) FILTER (WHERE s.game_date >= ${weekStartStr} AND s.game_date < ${weekEndStr}), 0) DESC
     `);
@@ -138,7 +155,12 @@ router.get("/leaderboard/profile/:userId", async (req, res): Promise<void> => {
     const leagueMemberships = await db
       .select({ leagueId: leagueMembersTable.leagueId })
       .from(leagueMembersTable)
-      .where(eq(leagueMembersTable.userId, userId));
+      .where(
+        and(
+          eq(leagueMembersTable.userId, userId),
+          eq(leagueMembersTable.status, "active")
+        )
+      );
 
     let leagueWins = 0;
     let leagueLosses = 0;
@@ -152,7 +174,7 @@ router.get("/leaderboard/profile/:userId", async (req, res): Promise<void> => {
           FROM league_members lm
           INNER JOIN users u ON u.id = lm.user_id
           LEFT JOIN lineups l ON l.user_id = lm.user_id
-          WHERE lm.league_id = ${leagueId}
+          WHERE lm.league_id = ${leagueId} AND lm.status = 'active'
           GROUP BY u.id
           ORDER BY total_score DESC
         `);

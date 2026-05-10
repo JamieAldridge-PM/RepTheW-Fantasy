@@ -869,6 +869,8 @@ paths:
       operationId: getLeagueLeaderboard
       tags: [leaderboard]
       summary: Get league leaderboard
+      security:
+        - bearerAuth: []
       parameters:
         - name: leagueId
           in: path
@@ -884,12 +886,18 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/LeaderboardEntry"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden – caller is not an active member of this league
 
   /leagues:
     post:
       operationId: createLeague
       tags: [leagues]
       summary: Create a league
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -903,18 +911,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/League"
+        "401":
+          description: Unauthorized
 
   /leagues/mine:
     get:
       operationId: getMyLeagues
       tags: [leagues]
       summary: Get user's leagues
+      security:
+        - bearerAuth: []
       parameters:
         - name: userId
           in: query
-          required: true
+          required: false
           schema:
             type: integer
+          description: Deprecated – identity is derived from the bearer token
       responses:
         "200":
           description: User's leagues
@@ -924,12 +937,16 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/League"
+        "401":
+          description: Unauthorized
 
   /leagues/join/{inviteCode}:
     post:
       operationId: joinLeague
       tags: [leagues]
       summary: Join a league via invite code
+      security:
+        - bearerAuth: []
       parameters:
         - name: inviteCode
           in: path
@@ -937,24 +954,28 @@ paths:
           schema:
             type: string
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/JoinLeagueRequest"
       responses:
         "200":
-          description: Joined league
+          description: Joined league (status reflects caller's membership state)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/League"
+                $ref: "#/components/schemas/JoinLeagueResponse"
+        "401":
+          description: Unauthorized
 
   /leagues/{leagueId}/picks:
     get:
       operationId: getLeagueDayPicks
       tags: [leagues]
       summary: Get member picks for a given day (visible after lock only)
+      security:
+        - bearerAuth: []
       parameters:
         - name: leagueId
           in: path
@@ -968,10 +989,10 @@ paths:
           description: Date in YYYY-MM-DD format (defaults to today)
         - name: userId
           in: query
-          required: true
+          required: false
           schema:
             type: integer
-          description: Requesting user ID (used to verify league membership)
+          description: Deprecated – identity is derived from the bearer token
       responses:
         "200":
           description: Member picks for the day
@@ -979,12 +1000,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LeagueDayPicks"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden – caller is not an active member of this league
 
   /leagues/{leagueId}:
     get:
       operationId: getLeague
       tags: [leagues]
       summary: Get league details
+      security:
+        - bearerAuth: []
       parameters:
         - name: leagueId
           in: path
@@ -998,6 +1025,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LeagueWithMembers"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden – caller is not a member of this league
 
   /leagues/{leagueId}/matchup/current:
     get:
@@ -1109,6 +1140,94 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Not a member of this league
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /leagues/{leagueId}/members/{userId}/approve:
+    post:
+      operationId: approveLeagueMember
+      tags: [leagues]
+      summary: Approve a pending league member (creator only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Member approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApproveLeagueMemberResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Only the league creator can approve members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: League or member not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /leagues/{leagueId}/members/{userId}:
+    delete:
+      operationId: removeLeagueMember
+      tags: [leagues]
+      summary: Remove a member from a league (creator or self)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: leagueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoveLeagueMemberResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not authorized to remove this member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: League or member not found
           content:
             application/json:
               schema:
@@ -1912,6 +2031,9 @@ components:
           format: date-time
         memberCount:
           type: integer
+        myStatus:
+          type: string
+          description: The requesting user's membership status in this league (active or pending)
       required:
         - id
         - name
@@ -1937,6 +2059,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LeagueMember"
+        pendingMembers:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaguePendingMember"
       required:
         - id
         - name
@@ -1944,6 +2070,7 @@ components:
         - inviteCode
         - createdAt
         - members
+        - pendingMembers
 
     LeagueMember:
       type: object
@@ -1958,10 +2085,30 @@ components:
         weeklyScore:
           type: string
           nullable: true
+        status:
+          type: string
       required:
         - userId
         - username
         - joinedAt
+
+    LeaguePendingMember:
+      type: object
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+      required:
+        - userId
+        - username
+        - joinedAt
+        - status
 
     LeagueCurrentMatchup:
       type: object
@@ -2068,17 +2215,55 @@ components:
           type: string
         userId:
           type: integer
+          description: Deprecated – identity is derived from the bearer token
       required:
         - name
-        - userId
 
     JoinLeagueRequest:
       type: object
       properties:
         userId:
           type: integer
+          description: Deprecated – identity is derived from the bearer token
+
+    JoinLeagueResponse:
+      allOf:
+        - $ref: "#/components/schemas/League"
+        - type: object
+          properties:
+            status:
+              type: string
+              description: Caller's membership status after joining ('active' or 'pending')
+          required:
+            - status
+
+    RemoveLeagueMemberResponse:
+      type: object
+      properties:
+        leagueId:
+          type: integer
+        userId:
+          type: integer
+        remainingMembers:
+          type: integer
       required:
+        - leagueId
         - userId
+        - remainingMembers
+
+    ApproveLeagueMemberResponse:
+      type: object
+      properties:
+        leagueId:
+          type: integer
+        userId:
+          type: integer
+        status:
+          type: string
+      required:
+        - leagueId
+        - userId
+        - status
 
     UpdateStatsRequest:
       type: object

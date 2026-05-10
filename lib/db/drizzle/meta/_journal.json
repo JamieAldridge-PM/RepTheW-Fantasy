@@ -36,6 +36,13 @@
       "when": 1746831600000,
       "tag": "0004_game_session_entries_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1747000000000,
+      "tag": "0005_league_members_status",
+      "breakpoints": true
     }
   ]
 }
