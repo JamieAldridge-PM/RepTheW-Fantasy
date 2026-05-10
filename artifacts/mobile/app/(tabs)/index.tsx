@@ -282,6 +282,12 @@ export default function HomeScreen() {
             const isEntering = state === "entering";
             const showDash = isNotEntered || isEntering || myScore == null;
 
+            const isLiveNow = state === "live";
+            const hasLiveScores = isLiveNow && myScore != null && oppScore != null;
+            const iAmWinningNow = hasLiveScores && myScore! > oppScore!;
+            const isTiedNow = hasLiveScores && myScore! === oppScore!;
+            const iAmLosingNow = hasLiveScores && myScore! < oppScore!;
+
             return (
               <TouchableOpacity
                 style={[styles.homeMatchupCard, { backgroundColor: colors.card, borderColor: state === "live" && matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: state === "live" && matchup.slateIsLive ? 1.5 : 1 }]}
@@ -325,16 +331,42 @@ export default function HomeScreen() {
                   <View style={styles.homeMatchupScoreRow}>
                     <View style={styles.homeMatchupSide}>
                       <Text style={[styles.homeMatchupLabel, { color: Colors.primary }]}>You</Text>
-                      <Text style={[styles.homeMatchupScore, { color: state === "final" && result === "win" ? "#22C55E" : state === "live" ? Colors.primary : colors.text }]}>
+                      <Text style={[styles.homeMatchupScore, {
+                        color: state === "final" && result === "win" ? "#22C55E"
+                          : iAmWinningNow ? "#22C55E"
+                          : iAmLosingNow ? "#EF4444"
+                          : state === "live" ? Colors.primary
+                          : colors.text,
+                      }]}>
                         {showDash ? "—" : myScore!.toFixed(1)}
                       </Text>
+                      {hasLiveScores && (
+                        <Text style={[styles.homeMatchupStatusLabel, {
+                          color: iAmWinningNow ? "#22C55E" : iAmLosingNow ? "#EF4444" : colors.textSecondary,
+                        }]}>
+                          {iAmWinningNow ? "WINNING" : isTiedNow ? "TIED" : "LOSING"}
+                        </Text>
+                      )}
                     </View>
                     <Text style={[styles.homeMatchupVs, { color: colors.textSecondary }]}>VS</Text>
                     <View style={[styles.homeMatchupSide, { alignItems: "flex-end" }]}>
                       <Text style={[styles.homeMatchupLabel, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
-                      <Text style={[styles.homeMatchupScore, { color: state === "final" && result === "loss" ? "#EF4444" : colors.text }]}>
+                      <Text style={[styles.homeMatchupScore, {
+                        color: state === "final" && result === "loss" ? "#EF4444"
+                          : iAmLosingNow ? "#22C55E"
+                          : iAmWinningNow ? "#EF4444"
+                          : colors.text,
+                      }]}>
                         {showDash || oppScore == null ? "—" : oppScore.toFixed(1)}
                       </Text>
+                      {hasLiveScores && (
+                        <Text style={[styles.homeMatchupStatusLabel, {
+                          color: iAmLosingNow ? "#22C55E" : iAmWinningNow ? "#EF4444" : colors.textSecondary,
+                          textAlign: "right",
+                        }]}>
+                          {iAmLosingNow ? "WINNING" : isTiedNow ? "TIED" : "LOSING"}
+                        </Text>
+                      )}
                     </View>
                   </View>
                 )}
@@ -652,6 +684,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_600SemiBold",
     marginHorizontal: 8,
+  },
+  homeMatchupStatusLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.4,
+    marginTop: 2,
   },
   emptyCard: {
     marginHorizontal: 20,

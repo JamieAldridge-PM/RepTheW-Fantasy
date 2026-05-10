@@ -335,8 +335,10 @@ export default function LeaderboardScreen() {
     if (state === "live") {
       const myScore = matchup.myScore;
       const oppScore = matchup.opponentScore;
-      const hasScores = myScore != null;
-      const iAmWinning = hasScores && myScore >= (oppScore ?? 0);
+      const hasScores = myScore != null && oppScore != null;
+      const iAmWinning = hasScores && myScore! > oppScore!;
+      const isTied = hasScores && myScore! === oppScore!;
+      const iAmLosing = hasScores && myScore! < oppScore!;
       return (
         <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: matchup.slateIsLive ? 1.5 : 1 }]}>
           <View style={styles.matchupCardHeader}>
@@ -355,16 +357,35 @@ export default function LeaderboardScreen() {
           <View style={styles.matchupScoreRow}>
             <View style={styles.matchupSide}>
               <Text style={[styles.matchupUsername, { color: Colors.primary }]} numberOfLines={1}>You</Text>
-              <Text style={[styles.matchupScore, { color: hasScores && iAmWinning ? Colors.primary : colors.text }]}>
+              <Text style={[styles.matchupScore, {
+                color: iAmWinning ? "#22C55E" : iAmLosing ? "#EF4444" : colors.text,
+              }]}>
                 {myScore != null ? myScore.toFixed(1) : "—"}
               </Text>
+              {hasScores && (
+                <Text style={[styles.matchupStatusLabel, {
+                  color: iAmWinning ? "#22C55E" : iAmLosing ? "#EF4444" : colors.textSecondary,
+                }]}>
+                  {iAmWinning ? "WINNING" : isTied ? "TIED" : "LOSING"}
+                </Text>
+              )}
             </View>
             <Text style={[styles.matchupVs, { color: colors.textSecondary }]}>VS</Text>
             <View style={[styles.matchupSide, styles.matchupSideRight]}>
               <Text style={[styles.matchupUsername, { color: colors.text }]} numberOfLines={1}>{opponent?.username ?? "Opp"}</Text>
-              <Text style={[styles.matchupScore, { color: hasScores && !iAmWinning ? "#FF4D6D" : colors.text }]}>
+              <Text style={[styles.matchupScore, {
+                color: iAmLosing ? "#22C55E" : iAmWinning ? "#EF4444" : colors.text,
+              }]}>
                 {oppScore != null ? oppScore.toFixed(1) : "—"}
               </Text>
+              {hasScores && (
+                <Text style={[styles.matchupStatusLabel, {
+                  color: iAmLosing ? "#22C55E" : iAmWinning ? "#EF4444" : colors.textSecondary,
+                  textAlign: "right",
+                }]}>
+                  {iAmLosing ? "WINNING" : isTied ? "TIED" : "LOSING"}
+                </Text>
+              )}
             </View>
           </View>
           {matchup.slateIsLive && (
@@ -1356,6 +1377,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
+    marginTop: 2,
+  },
+  matchupStatusLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.4,
     marginTop: 2,
   },
   liveDotSm: {
