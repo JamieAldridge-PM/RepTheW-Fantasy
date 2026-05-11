@@ -1,10 +1,18 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Path, Circle } from "react-native-svg";
 
 interface SplashAnimationProps {
   onComplete: () => void;
 }
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+// Approximate total length of the W path in the 512×440 viewBox:
+// M32,24→L144,416 ≈ 408  |  L144,416→L256,168 ≈ 272
+// L256,168→L368,416 ≈ 272 |  L368,416→L480,24 ≈ 408  → total ≈ 1360
+const W_PATH_LENGTH = 1400;
 
 export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
   const containerOpacity = useRef(new Animated.Value(1)).current;
@@ -12,11 +20,13 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
   const blobTopOpacity = useRef(new Animated.Value(0)).current;
   const blobBottomOpacity = useRef(new Animated.Value(0)).current;
 
+  // W stroke-dashoffset: 1400 (hidden) → 0 (fully revealed)
+  const strokeDashOffset = useRef(new Animated.Value(W_PATH_LENGTH)).current;
   const wOpacity = useRef(new Animated.Value(0)).current;
-  const wScale = useRef(new Animated.Value(0.7)).current;
 
-  const dotOpacity = useRef(new Animated.Value(0)).current;
+  // Blush accent dot
   const dotScale = useRef(new Animated.Value(0)).current;
+  const dotOpacity = useRef(new Animated.Value(0)).current;
 
   const taglineOpacity = useRef(new Animated.Value(0)).current;
 
@@ -33,7 +43,7 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
 
   useEffect(() => {
     const easeOut = Easing.out(Easing.cubic);
-    const spring = Easing.out(Easing.back(1.4));
+    const spring = Easing.out(Easing.back(1.6));
 
     const timing = (
       value: Animated.Value,
@@ -59,23 +69,28 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
       );
 
     const mainSequence = Animated.sequence([
+      // 1. Blobs fade in
       Animated.parallel([
         timing(blobTopOpacity, 1, 300, 0),
         timing(blobBottomOpacity, 1, 300, 80),
       ]),
+      // 2. W stroke-dashoffset reveal (draw the lettermark)
       Animated.parallel([
-        timing(wOpacity, 1, 350, 0),
-        timing(wScale, 1, 400, 0, spring),
+        timing(wOpacity, 1, 80, 0),
+        timing(strokeDashOffset, 0, 700, 0, Easing.inOut(Easing.cubic)),
       ]),
+      // 3. Blush accent dot bounces in
       Animated.parallel([
-        timing(dotOpacity, 1, 250, 0),
+        timing(dotOpacity, 1, 120, 0),
         timing(dotScale, 1, 300, 0, spring),
       ]),
+      // 4. Tagline + lines
       timing(taglineOpacity, 1, 250, 0),
       Animated.parallel([
         timing(line1ScaleX, 1, 250, 0),
         timing(line2ScaleX, 1, 250, 60),
       ]),
+      // 5. Pulsing dots
       timing(dotsOpacity, 1, 200, 0),
     ]);
 
@@ -119,22 +134,23 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
       <Animated.View style={[styles.blobBottom, { opacity: blobBottomOpacity }]} />
 
       <View style={styles.centerContent}>
-        <Animated.View
-          style={[
-            styles.markContainer,
-            { opacity: wOpacity, transform: [{ scale: wScale }] },
-          ]}
-        >
-          <Svg width={160} height={138} viewBox="0 0 512 440">
-            <Path
-              d="M32 24 L144 416 L256 168 L368 416 L480 24"
-              stroke="white"
-              strokeWidth={64}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </Svg>
+        <View style={styles.markContainer}>
+          <Animated.View style={{ opacity: wOpacity }}>
+            <Svg width={160} height={138} viewBox="0 0 512 440">
+              <AnimatedPath
+                d="M32 24 L144 416 L256 168 L368 416 L480 24"
+                stroke="white"
+                strokeWidth={64}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+                strokeDasharray={W_PATH_LENGTH}
+                strokeDashoffset={strokeDashOffset}
+              />
+            </Svg>
+          </Animated.View>
+
+          {/* Blush accent dot at the top centre of the W */}
           <Animated.View
             style={[
               styles.accentDot,
@@ -144,7 +160,7 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
               },
             ]}
           />
-        </Animated.View>
+        </View>
 
         <Animated.Text style={[styles.tagline, { opacity: taglineOpacity }]}>
           KNOW THE GAME. OWN THE CONVERSATION.
