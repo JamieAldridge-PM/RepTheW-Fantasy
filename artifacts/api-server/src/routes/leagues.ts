@@ -634,18 +634,15 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
       let isForfeit = false;
 
       for (const session of sessions) {
+        // Fetch ALL h2h rows for this session without a userId filter.
+        // The schedule row already ensures the user is involved in this matchup,
+        // and we need to capture null/null rows for the double_no_show state
+        // (winnerUserId IS NULL AND loserUserId IS NULL rows are invisible to
+        // a userId equality filter).
         const h2hRows = await db
           .select()
           .from(h2hResultsTable)
-          .where(
-            and(
-              eq(h2hResultsTable.sessionId, session.id),
-              or(
-                eq(h2hResultsTable.winnerUserId, userId),
-                eq(h2hResultsTable.loserUserId, userId)
-              )
-            )
-          );
+          .where(eq(h2hResultsTable.sessionId, session.id));
 
         if (h2hRows.length > 0) {
           const h2h = h2hRows[0];
@@ -918,22 +915,16 @@ router.get("/leagues/:leagueId/results", requireAuth, async (req, res): Promise<
         : [];
     const sessionBySlate = new Map(sessionRows.map((s) => [s.slateId, s]));
 
-    // Fetch h2h results for all relevant sessions
+    // Fetch h2h results for all relevant sessions.
+    // No userId filter — the sessions are already scoped to this user's
+    // schedule rows, and we need null/null rows for double_no_show detection.
     const sessionIds = sessionRows.map((s) => s.id);
     const h2hRows =
       sessionIds.length > 0
         ? await db
             .select()
             .from(h2hResultsTable)
-            .where(
-              and(
-                inArray(h2hResultsTable.sessionId, sessionIds),
-                or(
-                  eq(h2hResultsTable.winnerUserId, userId),
-                  eq(h2hResultsTable.loserUserId, userId)
-                )
-              )
-            )
+            .where(inArray(h2hResultsTable.sessionId, sessionIds))
         : [];
     const h2hBySession = new Map(h2hRows.map((h) => [h.sessionId, h]));
 
