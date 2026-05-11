@@ -1,13 +1,12 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
-import Svg, { Path, Circle } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 interface SplashAnimationProps {
   onComplete: () => void;
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Approximate total length of the W path in the 512×440 viewBox:
 // M32,24→L144,416 ≈ 408  |  L144,416→L256,168 ≈ 272
