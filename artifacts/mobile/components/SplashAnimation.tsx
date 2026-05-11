@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
 interface SplashAnimationProps {
   onComplete: () => void;
@@ -11,11 +12,11 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
   const blobTopOpacity = useRef(new Animated.Value(0)).current;
   const blobBottomOpacity = useRef(new Animated.Value(0)).current;
 
-  const fTranslateY = useRef(new Animated.Value(40)).current;
-  const fOpacity = useRef(new Animated.Value(0)).current;
+  const wOpacity = useRef(new Animated.Value(0)).current;
+  const wScale = useRef(new Animated.Value(0.7)).current;
 
-  const cTranslateY = useRef(new Animated.Value(40)).current;
-  const cOpacity = useRef(new Animated.Value(0)).current;
+  const dotOpacity = useRef(new Animated.Value(0)).current;
+  const dotScale = useRef(new Animated.Value(0)).current;
 
   const taglineOpacity = useRef(new Animated.Value(0)).current;
 
@@ -32,6 +33,7 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
 
   useEffect(() => {
     const easeOut = Easing.out(Easing.cubic);
+    const spring = Easing.out(Easing.back(1.4));
 
     const timing = (
       value: Animated.Value,
@@ -62,12 +64,12 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
         timing(blobBottomOpacity, 1, 300, 80),
       ]),
       Animated.parallel([
-        timing(fOpacity, 1, 280, 0),
-        timing(fTranslateY, 0, 280, 0),
+        timing(wOpacity, 1, 350, 0),
+        timing(wScale, 1, 400, 0, spring),
       ]),
       Animated.parallel([
-        timing(cOpacity, 1, 280, 0),
-        timing(cTranslateY, 0, 280, 0),
+        timing(dotOpacity, 1, 250, 0),
+        timing(dotScale, 1, 300, 0, spring),
       ]),
       timing(taglineOpacity, 1, 250, 0),
       Animated.parallel([
@@ -117,26 +119,32 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
       <Animated.View style={[styles.blobBottom, { opacity: blobBottomOpacity }]} />
 
       <View style={styles.centerContent}>
-        <View style={styles.lettersRow}>
-          <Animated.Text
+        <Animated.View
+          style={[
+            styles.markContainer,
+            { opacity: wOpacity, transform: [{ scale: wScale }] },
+          ]}
+        >
+          <Svg width={160} height={138} viewBox="0 0 512 440">
+            <Path
+              d="M32 24 L144 416 L256 168 L368 416 L480 24"
+              stroke="white"
+              strokeWidth={64}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </Svg>
+          <Animated.View
             style={[
-              styles.letter,
-              styles.letterF,
-              { opacity: fOpacity, transform: [{ translateY: fTranslateY }] },
+              styles.accentDot,
+              {
+                opacity: dotOpacity,
+                transform: [{ scale: dotScale }],
+              },
             ]}
-          >
-            F
-          </Animated.Text>
-          <Animated.Text
-            style={[
-              styles.letter,
-              styles.letterC,
-              { opacity: cOpacity, transform: [{ translateY: cTranslateY }] },
-            ]}
-          >
-            C
-          </Animated.Text>
-        </View>
+          />
+        </Animated.View>
 
         <Animated.Text style={[styles.tagline, { opacity: taglineOpacity }]}>
           KNOW THE GAME. OWN THE CONVERSATION.
@@ -168,7 +176,7 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#1A1730",
+    backgroundColor: "#1A1A2E",
     alignItems: "center",
     justifyContent: "center",
     zIndex: 100,
@@ -180,7 +188,7 @@ const styles = StyleSheet.create({
     width: 320,
     height: 320,
     borderRadius: 9999,
-    backgroundColor: "rgba(79, 70, 229, 0.25)",
+    backgroundColor: "rgba(63,50,120,0.30)",
   },
   blobBottom: {
     position: "absolute",
@@ -189,31 +197,29 @@ const styles = StyleSheet.create({
     width: 280,
     height: 280,
     borderRadius: 9999,
-    backgroundColor: "rgba(242, 78, 30, 0.20)",
+    backgroundColor: "rgba(255,107,79,0.22)",
   },
   centerContent: {
     alignItems: "center",
-    gap: 20,
+    gap: 24,
     flex: 1,
     justifyContent: "center",
   },
-  lettersRow: {
-    flexDirection: "row",
-    gap: 8,
+  markContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
   },
-  letter: {
-    fontSize: 96,
-    fontFamily: "SansitaSwashed_700Bold",
-    lineHeight: 108,
-  },
-  letterF: {
-    color: "#FFFFFF",
-  },
-  letterC: {
-    color: "#F24E1E",
+  accentDot: {
+    position: "absolute",
+    top: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FFCAB8",
   },
   tagline: {
-    color: "rgba(99, 102, 241, 0.9)",
+    color: "rgba(90,75,168,0.9)",
     fontSize: 10,
     fontFamily: "Inter_400Regular",
     letterSpacing: 2.5,
@@ -242,10 +248,10 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   lineCoral: {
-    backgroundColor: "#F24E1E",
+    backgroundColor: "#FF6B4F",
   },
   lineIndigo: {
-    backgroundColor: "#4F46E5",
+    backgroundColor: "#3F3278",
   },
   dotsContainer: {
     flexDirection: "row",

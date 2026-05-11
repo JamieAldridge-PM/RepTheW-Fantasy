@@ -125,11 +125,14 @@ export default function WelcomeScreen() {
       )}
       <View style={styles.hero}>
         <Image
-          source={require("../../assets/images/fc-icon.jpg")}
+          source={require("../../assets/images/repthew-icon.png")}
           style={styles.iconImage}
           resizeMode="cover"
         />
-        <Text style={styles.appName}>Full Court</Text>
+        <Text style={styles.appName}>
+          <Text style={styles.appNameRep}>Rep </Text>
+          <Text style={styles.appNameTheW}>TheW</Text>
+        </Text>
         <Text style={styles.tagline}>
           Your crew. Your picks. Game day, every day.{"\n"}Join the group chat that runs the court.
         </Text>
@@ -233,10 +236,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   appName: {
-    color: "#FFF8F5",
     fontSize: 36,
     fontFamily: "PlusJakartaSans_700Bold",
     letterSpacing: -1,
+  },
+  appNameRep: {
+    color: "#FFF8F5",
+  },
+  appNameTheW: {
+    color: "#FF6B4F",
   },
   tagline: {
     color: "rgba(255,248,245,0.6)",

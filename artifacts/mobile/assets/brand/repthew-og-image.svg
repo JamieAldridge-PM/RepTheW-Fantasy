@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>RepTheW Open Graph Image (1200×630)</title>
+  <defs>
+    <linearGradient id="ogbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#3F3278"/>
+      <stop offset="60%" style="stop-color:#5A4BA8"/>
+      <stop offset="100%" style="stop-color:#2C2254"/>
+    </linearGradient>
+    <linearGradient id="iconbg-og" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#5A4BA8"/>
+      <stop offset="100%" style="stop-color:#7B6BC8"/>
+    </linearGradient>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,900;1,700&amp;family=DM+Sans:wght@500&amp;display=swap');
+      .og-title { font-family: 'Playfair Display', Georgia, serif; font-weight: 900; font-size: 96px; letter-spacing: -2px; }
+      .og-sub { font-family: 'DM Sans', sans-serif; font-weight: 500; font-size: 32px; }
+    </style>
+    <!-- Glow filter -->
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="40" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#ogbg)"/>
+  <!-- Subtle glow blob -->
+  <ellipse cx="900" cy="315" rx="400" ry="300" fill="#FF6B4F" opacity="0.08" filter="url(#glow)"/>
+  <!-- Icon -->
+  <rect x="80" y="185" width="200" height="200" rx="44" ry="44" fill="url(#iconbg-og)"/>
+  <path
+    d="M112 230 L148 355 L180 288 L212 355 L248 230"
+    stroke="white"
+    stroke-width="22"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <circle cx="180" cy="230" r="15" fill="#FFCAB8"/>
+  <!-- Wordmark -->
+  <text x="320" y="345" class="og-title">
+    <tspan fill="#FAF8F5">Rep</tspan><tspan fill="#FF8A73">TheW</tspan>
+  </text>
+  <!-- Tagline -->
+  <text x="322" y="410" class="og-sub" fill="rgba(255,255,255,0.5)">Women's Sports Fantasy</text>
+  <!-- Bottom rule -->
+  <rect x="80" y="540" width="120" height="4" rx="2" fill="#FF6B4F"/>
+</svg>

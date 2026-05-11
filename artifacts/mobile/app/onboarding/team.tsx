@@ -63,7 +63,7 @@ export default function TeamSelectionScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Pick your squad</Text>
         <Text style={styles.subtitle}>
-          We'll personalise your Full Court experience around your team
+          We'll personalise your Rep The W experience around your team
         </Text>
       </View>
 

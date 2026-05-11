@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>RepTheW App Icon — Coral Variant</title>
+  <!-- Coral background variant -->
+  <rect width="1024" height="1024" rx="224" ry="224" fill="#FF6B4F"/>
+  <!-- W letterform in white -->
+  <path
+    d="M168 210 L338 814 L512 420 L686 814 L856 210"
+    stroke="white"
+    stroke-width="108"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <!-- Cream accent dot -->
+  <circle cx="512" cy="210" r="72" fill="#FAF8F5"/>
+</svg>

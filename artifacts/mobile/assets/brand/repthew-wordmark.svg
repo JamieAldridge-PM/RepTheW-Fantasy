@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="100" viewBox="0 0 520 100">
+  <title>RepTheW Wordmark</title>
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,900;1,700&amp;display=swap');
+      .wordmark { font-family: 'Playfair Display', Georgia, serif; font-weight: 900; font-size: 88px; letter-spacing: -2px; }
+    </style>
+  </defs>
+  <text x="0" y="86" class="wordmark">
+    <tspan fill="#1A1A2E">Rep</tspan><tspan fill="#FF6B4F" font-style="italic">TheW</tspan>
+  </text>
+</svg>

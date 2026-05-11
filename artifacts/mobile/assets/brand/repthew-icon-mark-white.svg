@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="440" viewBox="0 0 512 440">
+  <title>RepTheW Icon Mark White (for dark backgrounds)</title>
+  <!-- W letterform in White — use on dark/indigo backgrounds -->
+  <path
+    d="M32 24 L144 416 L256 168 L368 416 L480 24"
+    stroke="white"
+    stroke-width="64"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <!-- Blush accent dot -->
+  <circle cx="256" cy="24" r="44" fill="#FFCAB8"/>
+</svg>

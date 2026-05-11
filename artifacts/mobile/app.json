@@ -1,21 +1,21 @@
 {
   "expo": {
-    "name": "Full Court",
-    "slug": "full-court",
+    "name": "Rep The W",
+    "slug": "repthew",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "fullcourt",
+    "scheme": "repthew",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#1A1A2E"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.fullcourt.app"
+      "bundleIdentifier": "com.repthew.app"
     },
     "android": {},
     "web": {

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>RepTheW App Icon — Monochrome Light</title>
+  <!-- Single-colour version for light contexts (printing on light, watermark) -->
+  <rect width="1024" height="1024" rx="224" ry="224" fill="#FAF8F5"/>
+  <rect width="1024" height="1024" rx="224" ry="224" fill="none" stroke="#EDE9E3" stroke-width="2"/>
+  <path
+    d="M168 210 L338 814 L512 420 L686 814 L856 210"
+    stroke="#3F3278"
+    stroke-width="108"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <circle cx="512" cy="210" r="72" fill="#FF6B4F"/>
+</svg>
