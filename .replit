@@ -32,5 +32,6 @@ channel = "stable-25_05"
 
 [userenv.shared]
 EXPO_PUBLIC_GOOGLE_CLIENT_ID = "1058053578962-otjd1l9v13i9udtabb054paramgr2ua5.apps.googleusercontent.com"
+"Twilio Recovery" = "RRGU5WCYE5VCB29UXQYKNSD6"
 
 [userenv.development]
