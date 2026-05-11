@@ -55,6 +55,11 @@ export default function LeaderboardScreen() {
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [leagueName, setLeagueName] = useState("");
   const [joinCode, setJoinCode] = useState("");
+  const [matchupExpanded, setMatchupExpanded] = useState(false);
+
+  React.useEffect(() => {
+    setMatchupExpanded(false);
+  }, [selectedLeagueId]);
 
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
 
@@ -146,6 +151,7 @@ export default function LeaderboardScreen() {
     try {
       const result = await joinLeagueMutation.mutateAsync({
         inviteCode: joinCode.trim().toLowerCase(),
+        data: {},
       });
       setJoinCode("");
       setShowJoinModal(false);
@@ -389,20 +395,35 @@ export default function LeaderboardScreen() {
       const iAmWinning = hasScores && myScore! > oppScore!;
       const isTied = hasScores && myScore! === oppScore!;
       const iAmLosing = hasScores && myScore! < oppScore!;
+      const myPicks = matchup.myPicks ?? null;
+      const oppPicks = matchup.opponentPicks ?? null;
+      const hasBreakdown = myPicks && myPicks.length > 0;
+      const slotOrder = ["guard", "post", "flex"];
+      const sortedMyPicks = myPicks ? [...myPicks].sort((a, b) => slotOrder.indexOf(a.positionSlot) - slotOrder.indexOf(b.positionSlot)) : [];
+      const sortedOppPicks = oppPicks ? [...oppPicks].sort((a, b) => slotOrder.indexOf(a.positionSlot) - slotOrder.indexOf(b.positionSlot)) : [];
       return (
-        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: matchup.slateIsLive ? 1.5 : 1 }]}>
+        <TouchableOpacity
+          style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: matchup.slateIsLive ? Colors.primary + "50" : colors.border, borderWidth: matchup.slateIsLive ? 1.5 : 1 }]}
+          onPress={hasBreakdown ? () => setMatchupExpanded((v) => !v) : undefined}
+          activeOpacity={hasBreakdown ? 0.85 : 1}
+        >
           <View style={styles.matchupCardHeader}>
             <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>CURRENT ROUND</Text>
-            {matchup.slateIsLive ? (
-              <View style={[styles.resultBadge, { backgroundColor: "#FF4D6D20" }]}>
-                <View style={styles.liveDotSm} />
-                <Text style={[styles.resultBadgeText, { color: "#FF4D6D" }]}>LIVE</Text>
-              </View>
-            ) : (
-              <View style={[styles.resultBadge, { backgroundColor: Colors.primary + "20" }]}>
-                <Text style={[styles.resultBadgeText, { color: Colors.primary }]}>Active</Text>
-              </View>
-            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {matchup.slateIsLive ? (
+                <View style={[styles.resultBadge, { backgroundColor: "#FF4D6D20" }]}>
+                  <View style={styles.liveDotSm} />
+                  <Text style={[styles.resultBadgeText, { color: "#FF4D6D" }]}>LIVE</Text>
+                </View>
+              ) : (
+                <View style={[styles.resultBadge, { backgroundColor: Colors.primary + "20" }]}>
+                  <Text style={[styles.resultBadgeText, { color: Colors.primary }]}>Active</Text>
+                </View>
+              )}
+              {hasBreakdown && (
+                <Feather name={matchupExpanded ? "chevron-up" : "chevron-down"} size={14} color={colors.textSecondary} />
+              )}
+            </View>
           </View>
           <View style={styles.matchupScoreRow}>
             <View style={styles.matchupSide}>
@@ -438,10 +459,49 @@ export default function LeaderboardScreen() {
               )}
             </View>
           </View>
+          {matchupExpanded && hasBreakdown && (
+            <View style={[styles.matchupBreakdown, { borderTopColor: colors.border }]}>
+              {slotOrder.map((slot) => {
+                const myPick = sortedMyPicks.find((p) => p.positionSlot === slot);
+                const oppPick = sortedOppPicks.find((p) => p.positionSlot === slot);
+                return (
+                  <View key={slot} style={styles.matchupBreakdownRow}>
+                    <View style={styles.matchupBreakdownSide}>
+                      {myPick ? (
+                        <>
+                          <Text style={[styles.matchupBreakdownName, { color: colors.text }]} numberOfLines={1}>{myPick.playerName}</Text>
+                          <Text style={[styles.matchupBreakdownScore, { color: myPick.fantasyScore != null ? Colors.primary : colors.textSecondary }]}>
+                            {myPick.fantasyScore != null ? myPick.fantasyScore.toFixed(1) : "—"}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.matchupBreakdownName, { color: colors.textSecondary }]}>—</Text>
+                      )}
+                    </View>
+                    <View style={styles.matchupBreakdownSlotCol}>
+                      <Text style={[styles.matchupBreakdownSlot, { color: colors.textSecondary }]}>{slot.toUpperCase()}</Text>
+                    </View>
+                    <View style={[styles.matchupBreakdownSide, styles.matchupBreakdownSideRight]}>
+                      {oppPick ? (
+                        <>
+                          <Text style={[styles.matchupBreakdownScore, { color: oppPick.fantasyScore != null ? colors.text : colors.textSecondary }]}>
+                            {oppPick.fantasyScore != null ? oppPick.fantasyScore.toFixed(1) : "—"}
+                          </Text>
+                          <Text style={[styles.matchupBreakdownName, { color: colors.text, textAlign: "right" }]} numberOfLines={1}>{oppPick.playerName}</Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.matchupBreakdownName, { color: colors.textSecondary, textAlign: "right" }]}>—</Text>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
           {matchup.slateIsLive && (
             <Text style={[styles.matchupRefreshNote, { color: colors.textSecondary }]}>Updates every 30s</Text>
           )}
-        </View>
+        </TouchableOpacity>
       );
     }
 
@@ -449,6 +509,12 @@ export default function LeaderboardScreen() {
       const myScore = matchup.myScore;
       const oppScore = matchup.opponentScore;
       const result = matchup.result;
+      const myPicks = matchup.myPicks ?? null;
+      const oppPicks = matchup.opponentPicks ?? null;
+      const hasBreakdown = myPicks && myPicks.length > 0;
+      const slotOrder = ["guard", "post", "flex"];
+      const sortedMyPicks = myPicks ? [...myPicks].sort((a, b) => slotOrder.indexOf(a.positionSlot) - slotOrder.indexOf(b.positionSlot)) : [];
+      const sortedOppPicks = oppPicks ? [...oppPicks].sort((a, b) => slotOrder.indexOf(a.positionSlot) - slotOrder.indexOf(b.positionSlot)) : [];
 
       let bannerText = "";
       let bannerSub = "";
@@ -464,14 +530,23 @@ export default function LeaderboardScreen() {
       }
 
       return (
-        <View style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <TouchableOpacity
+          style={[styles.matchupCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={hasBreakdown ? () => setMatchupExpanded((v) => !v) : undefined}
+          activeOpacity={hasBreakdown ? 0.85 : 1}
+        >
           <View style={styles.matchupCardHeader}>
             <Text style={[styles.matchupCardTitle, { color: colors.textSecondary }]}>LAST RESULT</Text>
-            {resultStyle && (
-              <View style={[styles.resultBadge, { backgroundColor: resultStyle.bg }]}>
-                <Text style={[styles.resultBadgeText, { color: resultStyle.text }]}>{resultStyle.label}</Text>
-              </View>
-            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {resultStyle && (
+                <View style={[styles.resultBadge, { backgroundColor: resultStyle.bg }]}>
+                  <Text style={[styles.resultBadgeText, { color: resultStyle.text }]}>{resultStyle.label}</Text>
+                </View>
+              )}
+              {hasBreakdown && (
+                <Feather name={matchupExpanded ? "chevron-up" : "chevron-down"} size={14} color={colors.textSecondary} />
+              )}
+            </View>
           </View>
           {bannerText ? (
             <>
@@ -495,7 +570,46 @@ export default function LeaderboardScreen() {
               </View>
             </View>
           )}
-        </View>
+          {matchupExpanded && hasBreakdown && (
+            <View style={[styles.matchupBreakdown, { borderTopColor: colors.border }]}>
+              {slotOrder.map((slot) => {
+                const myPick = sortedMyPicks.find((p) => p.positionSlot === slot);
+                const oppPick = sortedOppPicks.find((p) => p.positionSlot === slot);
+                return (
+                  <View key={slot} style={styles.matchupBreakdownRow}>
+                    <View style={styles.matchupBreakdownSide}>
+                      {myPick ? (
+                        <>
+                          <Text style={[styles.matchupBreakdownName, { color: colors.text }]} numberOfLines={1}>{myPick.playerName}</Text>
+                          <Text style={[styles.matchupBreakdownScore, { color: myPick.fantasyScore != null ? Colors.primary : colors.textSecondary }]}>
+                            {myPick.fantasyScore != null ? myPick.fantasyScore.toFixed(1) : "—"}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.matchupBreakdownName, { color: colors.textSecondary }]}>—</Text>
+                      )}
+                    </View>
+                    <View style={styles.matchupBreakdownSlotCol}>
+                      <Text style={[styles.matchupBreakdownSlot, { color: colors.textSecondary }]}>{slot.toUpperCase()}</Text>
+                    </View>
+                    <View style={[styles.matchupBreakdownSide, styles.matchupBreakdownSideRight]}>
+                      {oppPick ? (
+                        <>
+                          <Text style={[styles.matchupBreakdownScore, { color: oppPick.fantasyScore != null ? colors.text : colors.textSecondary }]}>
+                            {oppPick.fantasyScore != null ? oppPick.fantasyScore.toFixed(1) : "—"}
+                          </Text>
+                          <Text style={[styles.matchupBreakdownName, { color: colors.text, textAlign: "right" }]} numberOfLines={1}>{oppPick.playerName}</Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.matchupBreakdownName, { color: colors.textSecondary, textAlign: "right" }]}>—</Text>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </TouchableOpacity>
       );
     }
 
@@ -1644,6 +1758,46 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: "#FF4D6D",
+  },
+  matchupBreakdown: {
+    borderTopWidth: 1,
+    marginTop: 4,
+    paddingTop: 10,
+    gap: 8,
+  },
+  matchupBreakdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  matchupBreakdownSide: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  matchupBreakdownSideRight: {
+    justifyContent: "flex-end",
+  },
+  matchupBreakdownSlotCol: {
+    width: 44,
+    alignItems: "center",
+  },
+  matchupBreakdownSlot: {
+    fontSize: 9,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.5,
+  },
+  matchupBreakdownName: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  matchupBreakdownScore: {
+    fontSize: 13,
+    fontFamily: "Inter_700Bold",
+    minWidth: 30,
+    textAlign: "right",
   },
   standingCell: {
     width: 28,

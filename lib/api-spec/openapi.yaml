@@ -2110,6 +2110,26 @@ components:
         - joinedAt
         - status
 
+    MatchupPickEntry:
+      type: object
+      properties:
+        playerId:
+          type: integer
+        playerName:
+          type: string
+        playerTeam:
+          type: string
+        positionSlot:
+          type: string
+        fantasyScore:
+          type: number
+          nullable: true
+      required:
+        - playerId
+        - playerName
+        - playerTeam
+        - positionSlot
+
     LeagueCurrentMatchup:
       type: object
       properties:
@@ -2145,6 +2165,16 @@ components:
         slateIsLive:
           type: boolean
           nullable: true
+        myPicks:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/MatchupPickEntry"
+        opponentPicks:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/MatchupPickEntry"
       required:
         - roundNumber
         - state

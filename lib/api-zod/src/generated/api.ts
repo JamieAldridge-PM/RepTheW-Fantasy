@@ -681,14 +681,20 @@ export const GetLeagueLeaderboardResponse = zod.array(
  */
 export const CreateLeagueBody = zod.object({
   name: zod.string(),
-  userId: zod.number(),
+  userId: zod
+    .number()
+    .optional()
+    .describe("Deprecated – identity is derived from the bearer token"),
 });
 
 /**
  * @summary Get user's leagues
  */
 export const GetMyLeaguesQueryParams = zod.object({
-  userId: zod.coerce.number(),
+  userId: zod.coerce
+    .number()
+    .optional()
+    .describe("Deprecated – identity is derived from the bearer token"),
 });
 
 export const GetMyLeaguesResponseItem = zod.object({
@@ -698,6 +704,12 @@ export const GetMyLeaguesResponseItem = zod.object({
   inviteCode: zod.string(),
   createdAt: zod.coerce.date(),
   memberCount: zod.number().optional(),
+  myStatus: zod
+    .string()
+    .optional()
+    .describe(
+      "The requesting user's membership status in this league (active or pending)",
+    ),
 });
 export const GetMyLeaguesResponse = zod.array(GetMyLeaguesResponseItem);
 
@@ -709,17 +721,36 @@ export const JoinLeagueParams = zod.object({
 });
 
 export const JoinLeagueBody = zod.object({
-  userId: zod.number(),
+  userId: zod
+    .number()
+    .optional()
+    .describe("Deprecated – identity is derived from the bearer token"),
 });
 
-export const JoinLeagueResponse = zod.object({
-  id: zod.number(),
-  name: zod.string(),
-  createdBy: zod.number(),
-  inviteCode: zod.string(),
-  createdAt: zod.coerce.date(),
-  memberCount: zod.number().optional(),
-});
+export const JoinLeagueResponse = zod
+  .object({
+    id: zod.number(),
+    name: zod.string(),
+    createdBy: zod.number(),
+    inviteCode: zod.string(),
+    createdAt: zod.coerce.date(),
+    memberCount: zod.number().optional(),
+    myStatus: zod
+      .string()
+      .optional()
+      .describe(
+        "The requesting user's membership status in this league (active or pending)",
+      ),
+  })
+  .and(
+    zod.object({
+      status: zod
+        .string()
+        .describe(
+          "Caller's membership status after joining ('active' or 'pending')",
+        ),
+    }),
+  );
 
 /**
  * @summary Get member picks for a given day (visible after lock only)
@@ -735,7 +766,8 @@ export const GetLeagueDayPicksQueryParams = zod.object({
     .describe("Date in YYYY-MM-DD format (defaults to today)"),
   userId: zod.coerce
     .number()
-    .describe("Requesting user ID (used to verify league membership)"),
+    .optional()
+    .describe("Deprecated – identity is derived from the bearer token"),
 });
 
 export const GetLeagueDayPicksResponse = zod.object({
@@ -778,6 +810,15 @@ export const GetLeagueResponse = zod.object({
       username: zod.string(),
       joinedAt: zod.coerce.date(),
       weeklyScore: zod.string().nullish(),
+      status: zod.string().optional(),
+    }),
+  ),
+  pendingMembers: zod.array(
+    zod.object({
+      userId: zod.number(),
+      username: zod.string(),
+      joinedAt: zod.coerce.date(),
+      status: zod.string(),
     }),
   ),
 });
@@ -816,6 +857,28 @@ export const GetLeagueCurrentMatchupResponse = zod.object({
     .nullish(),
   isForfeit: zod.boolean().nullish(),
   slateIsLive: zod.boolean().nullish(),
+  myPicks: zod
+    .array(
+      zod.object({
+        playerId: zod.number(),
+        playerName: zod.string(),
+        playerTeam: zod.string(),
+        positionSlot: zod.string(),
+        fantasyScore: zod.number().nullish(),
+      }),
+    )
+    .nullish(),
+  opponentPicks: zod
+    .array(
+      zod.object({
+        playerId: zod.number(),
+        playerName: zod.string(),
+        playerTeam: zod.string(),
+        positionSlot: zod.string(),
+        fantasyScore: zod.number().nullish(),
+      }),
+    )
+    .nullish(),
 });
 
 /**
@@ -865,6 +928,34 @@ export const GetLeagueResultsResponseItem = zod.object({
   isForfeit: zod.boolean(),
 });
 export const GetLeagueResultsResponse = zod.array(GetLeagueResultsResponseItem);
+
+/**
+ * @summary Approve a pending league member (creator only)
+ */
+export const ApproveLeagueMemberParams = zod.object({
+  leagueId: zod.coerce.number(),
+  userId: zod.coerce.number(),
+});
+
+export const ApproveLeagueMemberResponse = zod.object({
+  leagueId: zod.number(),
+  userId: zod.number(),
+  status: zod.string(),
+});
+
+/**
+ * @summary Remove a member from a league (creator or self)
+ */
+export const RemoveLeagueMemberParams = zod.object({
+  leagueId: zod.coerce.number(),
+  userId: zod.coerce.number(),
+});
+
+export const RemoveLeagueMemberResponse = zod.object({
+  leagueId: zod.number(),
+  userId: zod.number(),
+  remainingMembers: zod.number(),
+});
 
 /**
  * @summary Get league opponents who submitted a lineup today

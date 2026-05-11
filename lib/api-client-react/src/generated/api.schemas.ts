@@ -269,6 +269,7 @@ export interface League {
   inviteCode: string;
   createdAt: string;
   memberCount?: number;
+  /** The requesting user's membership status in this league (active or pending) */
   myStatus?: string;
 }
 
@@ -280,6 +281,13 @@ export interface LeagueMember {
   status?: string;
 }
 
+export interface LeaguePendingMember {
+  userId: number;
+  username: string;
+  joinedAt: string;
+  status: string;
+}
+
 export interface LeagueWithMembers {
   id: number;
   name: string;
@@ -288,6 +296,14 @@ export interface LeagueWithMembers {
   createdAt: string;
   members: LeagueMember[];
   pendingMembers: LeaguePendingMember[];
+}
+
+export interface MatchupPickEntry {
+  playerId: number;
+  playerName: string;
+  playerTeam: string;
+  positionSlot: string;
+  fantasyScore?: number | null;
 }
 
 export type LeagueCurrentMatchupState =
@@ -328,6 +344,8 @@ export interface LeagueCurrentMatchup {
   opponent?: LeagueCurrentMatchupOpponent;
   isForfeit?: boolean | null;
   slateIsLive?: boolean | null;
+  myPicks?: MatchupPickEntry[] | null;
+  opponentPicks?: MatchupPickEntry[] | null;
 }
 
 export interface LeagueStanding {
@@ -365,19 +383,19 @@ export interface LeagueH2HResult {
 
 export interface CreateLeagueRequest {
   name: string;
-  /** @deprecated Identity is derived from the bearer token */
+  /** Deprecated – identity is derived from the bearer token */
   userId?: number;
 }
 
 export interface JoinLeagueRequest {
-  /** @deprecated Identity is derived from the bearer token */
+  /** Deprecated – identity is derived from the bearer token */
   userId?: number;
 }
 
-export interface JoinLeagueResponse extends League {
+export type JoinLeagueResponse = League & {
   /** Caller's membership status after joining ('active' or 'pending') */
   status: string;
-}
+};
 
 export interface RemoveLeagueMemberResponse {
   leagueId: number;
@@ -388,13 +406,6 @@ export interface RemoveLeagueMemberResponse {
 export interface ApproveLeagueMemberResponse {
   leagueId: number;
   userId: number;
-  status: string;
-}
-
-export interface LeaguePendingMember {
-  userId: number;
-  username: string;
-  joinedAt: string;
   status: string;
 }
 
@@ -675,7 +686,9 @@ export type GetGlobalLeaderboardParams = {
 };
 
 export type GetMyLeaguesParams = {
-  /** @deprecated Identity is derived from the bearer token */
+  /**
+   * Deprecated – identity is derived from the bearer token
+   */
   userId?: number;
 };
 
@@ -685,7 +698,7 @@ export type GetLeagueDayPicksParams = {
    */
   date?: string;
   /**
-   * @deprecated Identity is derived from the bearer token
+   * Deprecated – identity is derived from the bearer token
    */
   userId?: number;
 };

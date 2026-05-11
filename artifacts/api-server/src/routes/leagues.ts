@@ -616,6 +616,28 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
       .where(eq(usersTable.id, opponentId));
     const opponent = opponentRows[0];
 
+    // Helper: fetch per-player picks for a lineup
+    async function fetchPicksForLineup(lineupId: number) {
+      const picks = await db
+        .select({
+          playerId: lineupPicksTable.playerId,
+          playerName: playersTable.name,
+          playerTeam: playersTable.team,
+          positionSlot: lineupPicksTable.positionSlot,
+          fantasyScore: lineupPicksTable.fantasyScore,
+        })
+        .from(lineupPicksTable)
+        .innerJoin(playersTable, eq(lineupPicksTable.playerId, playersTable.id))
+        .where(eq(lineupPicksTable.lineupId, lineupId));
+      return picks.map((p) => ({
+        playerId: p.playerId,
+        playerName: p.playerName,
+        playerTeam: p.playerTeam,
+        positionSlot: p.positionSlot,
+        fantasyScore: p.fantasyScore !== null ? parseFloat(p.fantasyScore) : null,
+      }));
+    }
+
     // Final: look up h2h_result via game_session
     if (currentRow.isPlayed && currentRow.slateId) {
       const sessions = await db
@@ -666,6 +688,20 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
         }
       }
 
+      // Fetch per-player picks for both sides (always available for final)
+      const [myFinalLineup] = await db
+        .select({ id: lineupsTable.id })
+        .from(lineupsTable)
+        .where(and(eq(lineupsTable.slateId, currentRow.slateId), eq(lineupsTable.userId, userId)));
+      const [oppFinalLineup] = await db
+        .select({ id: lineupsTable.id })
+        .from(lineupsTable)
+        .where(and(eq(lineupsTable.slateId, currentRow.slateId), eq(lineupsTable.userId, opponentId)));
+      const [myFinalPicks, oppFinalPicks] = await Promise.all([
+        myFinalLineup ? fetchPicksForLineup(myFinalLineup.id) : Promise.resolve(null),
+        oppFinalLineup ? fetchPicksForLineup(oppFinalLineup.id) : Promise.resolve(null),
+      ]);
+
       res.json({
         roundNumber: currentRow.roundNumber,
         state: "final",
@@ -675,6 +711,8 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
         opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
         isForfeit,
         slateIsLive: false,
+        myPicks: myFinalPicks,
+        opponentPicks: oppFinalPicks,
       });
       return;
     }
@@ -690,12 +728,12 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
       const slateIsLive = slateGames.some((g) => g.status === "live");
 
       const [myLineup] = await db
-        .select({ totalScore: lineupsTable.totalScore })
+        .select({ id: lineupsTable.id, totalScore: lineupsTable.totalScore })
         .from(lineupsTable)
         .where(and(eq(lineupsTable.slateId, currentRow.slateId!), eq(lineupsTable.userId, userId)));
 
       const [oppLineup] = await db
-        .select({ totalScore: lineupsTable.totalScore })
+        .select({ id: lineupsTable.id, totalScore: lineupsTable.totalScore })
         .from(lineupsTable)
         .where(and(eq(lineupsTable.slateId, currentRow.slateId!), eq(lineupsTable.userId, opponentId)));
 
@@ -710,6 +748,8 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
           opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
           isForfeit: null,
           slateIsLive,
+          myPicks: null,
+          opponentPicks: null,
         });
         return;
       }
@@ -722,6 +762,14 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
       const oppScoreVal = slateHasScoring && oppLineup?.totalScore != null
         ? parseFloat(oppLineup.totalScore) : null;
 
+      // Fetch per-player picks for both sides once the slate has started scoring
+      const [myLivePicks, oppLivePicks] = slateHasScoring
+        ? await Promise.all([
+            fetchPicksForLineup(myLineup.id),
+            oppLineup ? fetchPicksForLineup(oppLineup.id) : Promise.resolve(null),
+          ])
+        : [null, null];
+
       res.json({
         roundNumber: currentRow.roundNumber,
         state: "live",
@@ -731,6 +779,8 @@ router.get("/leagues/:leagueId/matchup/current", requireAuth, async (req, res): 
         opponent: opponent ? { userId: opponent.id, username: opponent.username } : null,
         isForfeit: null,
         slateIsLive,
+        myPicks: myLivePicks,
+        opponentPicks: oppLivePicks,
       });
       return;
     }
