@@ -6,26 +6,17 @@ interface SplashAnimationProps {
   onComplete: () => void;
 }
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-// Approximate total length of the W path in the 512×440 viewBox:
-// M32,24→L144,416 ≈ 408  |  L144,416→L256,168 ≈ 272
-// L256,168→L368,416 ≈ 272 |  L368,416→L480,24 ≈ 408  → total ≈ 1360
-const W_PATH_LENGTH = 1400;
-
 export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
   const containerOpacity = useRef(new Animated.Value(1)).current;
 
   const blobTopOpacity = useRef(new Animated.Value(0)).current;
   const blobBottomOpacity = useRef(new Animated.Value(0)).current;
 
-  // W stroke-dashoffset: 1400 (hidden) → 0 (fully revealed)
-  const strokeDashOffset = useRef(new Animated.Value(W_PATH_LENGTH)).current;
   const wOpacity = useRef(new Animated.Value(0)).current;
+  const wScale = useRef(new Animated.Value(0.6)).current;
 
-  // Blush accent dot
-  const dotScale = useRef(new Animated.Value(0)).current;
   const dotOpacity = useRef(new Animated.Value(0)).current;
+  const dotScale = useRef(new Animated.Value(0)).current;
 
   const taglineOpacity = useRef(new Animated.Value(0)).current;
 
@@ -42,7 +33,7 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
 
   useEffect(() => {
     const easeOut = Easing.out(Easing.cubic);
-    const spring = Easing.out(Easing.back(1.6));
+    const spring = Easing.out(Easing.back(1.5));
 
     const timing = (
       value: Animated.Value,
@@ -73,10 +64,10 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
         timing(blobTopOpacity, 1, 300, 0),
         timing(blobBottomOpacity, 1, 300, 80),
       ]),
-      // 2. W stroke-dashoffset reveal (draw the lettermark)
+      // 2. W lettermark springs in
       Animated.parallel([
-        timing(wOpacity, 1, 80, 0),
-        timing(strokeDashOffset, 0, 700, 0, Easing.inOut(Easing.cubic)),
+        timing(wOpacity, 1, 200, 0),
+        timing(wScale, 1, 450, 0, spring),
       ]),
       // 3. Blush accent dot bounces in
       Animated.parallel([
@@ -134,17 +125,20 @@ export default function SplashAnimation({ onComplete }: SplashAnimationProps) {
 
       <View style={styles.centerContent}>
         <View style={styles.markContainer}>
-          <Animated.View style={{ opacity: wOpacity }}>
+          <Animated.View
+            style={[
+              styles.wWrapper,
+              { opacity: wOpacity, transform: [{ scale: wScale }] },
+            ]}
+          >
             <Svg width={160} height={138} viewBox="0 0 512 440">
-              <AnimatedPath
+              <Path
                 d="M32 24 L144 416 L256 168 L368 416 L480 24"
                 stroke="white"
                 strokeWidth={64}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
-                strokeDasharray={W_PATH_LENGTH}
-                strokeDashoffset={strokeDashOffset}
               />
             </Svg>
           </Animated.View>
