@@ -36,6 +36,24 @@ uri = "file://artifacts/mobile/assets/brand-concepts/concept-c-logo.png"
 type = "image"
 title = "concept C rep her wordmark"
 
+[[generated]]
+id = "cJsxWUDi4_LPvxNwh9tg6"
+uri = "file://artifacts/mobile/assets/images/icon.png"
+type = "image"
+title = "repthew app icon W lettermark"
+
+[[generated]]
+id = "IX3iWMUfgT6CFuyt3izUz"
+uri = "file://artifacts/mobile/assets/images/repthew-icon.png"
+type = "image"
+title = "repthew icon small"
+
+[[generated]]
+id = "wucpIr8PLYrr6XDRgc5v0"
+uri = "file://artifacts/mobile/assets/images/splash-icon.png"
+type = "image"
+title = "repthew splash icon"
+
 [[outputs]]
 id = "dZEB8isKqp_vAnZ4xwvkG"
 uri = "file://artifacts/mobile/assets/brand-concepts/concept-a-icon.png"
