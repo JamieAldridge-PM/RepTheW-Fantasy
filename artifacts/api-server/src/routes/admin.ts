@@ -19,6 +19,7 @@ import { eq, and, inArray } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
 import { upsertStatLines } from "../lib/upsertStatLines";
 import { statIngestionService } from "../lib/statIngestion";
+import { dailyGameImportService, importGamesForDate } from "../lib/dailyGameImport";
 import {
   fetchWnbaGamesByDate,
   fetchWnbaBoxScores,
@@ -113,11 +114,33 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res): Promise<void
 
 router.get("/admin/ingestion-status", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const status = statIngestionService.getStatus();
-    res.json(status);
+    const statIngestion = statIngestionService.getStatus();
+    const gameImport = dailyGameImportService.getStatus();
+    res.json({ statIngestion, gameImport });
   } catch (err) {
     req.log.error({ err }, "Failed to get ingestion status");
     res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/admin/import-games", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const { date } = req.body as { date?: string };
+    const dateStr = date ?? new Date().toISOString().slice(0, 10);
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(dateStr)) {
+      res.status(400).json({ error: "date must be in YYYY-MM-DD format" });
+      return;
+    }
+    const result = await importGamesForDate(dateStr);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    req.log.error({ err }, "Failed to import games");
+    if (err instanceof Error && err.name === "BDLAuthError") {
+      res.status(403).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err instanceof Error ? err.message : "Internal server error" });
   }
 });
 
