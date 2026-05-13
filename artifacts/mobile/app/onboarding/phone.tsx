@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { sendOtp } from "@workspace/api-client-react";
+import { sendOtp, verifyOtp } from "@workspace/api-client-react";
 import { router } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
@@ -15,6 +15,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useUser } from "@/contexts/UserContext";
 
 interface Country {
   flag: string;
@@ -50,15 +52,42 @@ const COUNTRIES: Country[] = [
   { flag: "🇵🇭", name: "Philippines", code: "+63" },
 ];
 
+const DEV_USERS = [
+  { label: "H2H_UserAlpha", phone: "+15550100001" },
+  { label: "H2H_UserBeta",  phone: "+15550100002" },
+  { label: "H2H_UserGamma", phone: "+15550100003" },
+];
+
 export default function PhoneScreen() {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
+  const { loginWithToken } = useUser();
 
   const [country, setCountry] = useState<Country>(COUNTRIES[0]);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [number, setNumber] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quickLoginLoading, setQuickLoginLoading] = useState<string | null>(null);
+
+  const handleQuickLogin = async (phone: string, label: string) => {
+    setError(null);
+    setQuickLoginLoading(label);
+    try {
+      await sendOtp({ phone });
+      const result = await verifyOtp({ phone, code: "000000" });
+      await loginWithToken(result.token, result.user);
+      if (result.user.favoriteTeam) {
+        router.replace("/(tabs)");
+      } else {
+        router.replace("/onboarding/team" as never);
+      }
+    } catch {
+      setError(`Quick login failed for ${label}. Is the seed data loaded?`);
+    } finally {
+      setQuickLoginLoading(null);
+    }
+  };
 
   const fullPhone = `${country.code}${number.replace(/\D/g, "")}`;
 
@@ -166,6 +195,32 @@ export default function PhoneScreen() {
 
             <Text style={styles.disclaimer}>Standard SMS rates may apply.</Text>
           </View>
+
+          {__DEV__ && (
+            <View style={styles.devBanner}>
+              <Text style={styles.devBannerLabel}>DEV · Quick Login</Text>
+              <View style={styles.devButtonRow}>
+                {DEV_USERS.map(({ label, phone }) => (
+                  <TouchableOpacity
+                    key={label}
+                    style={[
+                      styles.devButton,
+                      quickLoginLoading === label && styles.devButtonLoading,
+                    ]}
+                    onPress={() => handleQuickLogin(phone, label)}
+                    disabled={quickLoginLoading !== null}
+                    activeOpacity={0.75}
+                  >
+                    {quickLoginLoading === label ? (
+                      <ActivityIndicator size="small" color="#18163D" />
+                    ) : (
+                      <Text style={styles.devButtonText}>{label}</Text>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
 
@@ -314,6 +369,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
+  },
+  devBanner: {
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.1)",
+    paddingTop: 16,
+    gap: 10,
+  },
+  devBannerLabel: {
+    color: "rgba(255,200,80,0.8)",
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
+    letterSpacing: 1,
+  },
+  devButtonRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  devButton: {
+    flex: 1,
+    backgroundColor: "rgba(255,200,80,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(255,200,80,0.4)",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  devButtonLoading: {
+    opacity: 0.6,
+  },
+  devButtonText: {
+    color: "rgba(255,200,80,0.9)",
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
   },
   modalOverlay: {
     flex: 1,
