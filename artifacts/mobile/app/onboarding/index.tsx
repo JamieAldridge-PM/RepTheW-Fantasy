@@ -1,10 +1,8 @@
 import { Feather } from "@expo/vector-icons";
-import { authWithApple, authWithGoogle } from "@workspace/api-client-react";
+import { authWithApple } from "@workspace/api-client-react";
 import * as AppleAuthentication from "expo-apple-authentication";
-import * as Google from "expo-auth-session/providers/google";
 import { router, type Href } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -19,65 +17,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@/contexts/UserContext";
 import SplashAnimation from "@/components/SplashAnimation";
 
-WebBrowser.maybeCompleteAuthSession();
-
-const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ?? "";
-const googleEnabled = !!GOOGLE_CLIENT_ID;
-
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const { loginWithToken } = useUser();
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
-
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    iosClientId: GOOGLE_CLIENT_ID || "placeholder",
-    webClientId: GOOGLE_CLIENT_ID || "placeholder",
-  });
-
-  useEffect(() => {
-    if (response?.type === "success") {
-      const idToken = response.params.id_token;
-      if (idToken) {
-        handleGoogleToken(idToken);
-      }
-    } else if (response?.type === "error") {
-      setGoogleLoading(false);
-      setError("Google sign-in failed. Please try again.");
-    } else if (response?.type === "dismiss") {
-      setGoogleLoading(false);
-    }
-  }, [response]);
-
-  const handleGoogleToken = async (idToken: string) => {
-    try {
-      const result = await authWithGoogle({ idToken });
-      await loginWithToken(result.token, result.user);
-      if (result.user.favoriteTeam) {
-        router.replace("/(tabs)");
-      } else {
-        router.replace("/onboarding/team" as Href);
-      }
-    } catch {
-      setError("Google sign-in failed. Please try again.");
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
-
-  const handleGooglePress = async () => {
-    if (!googleEnabled) return;
-    setError(null);
-    setGoogleLoading(true);
-    try {
-      await promptAsync();
-    } catch {
-      setGoogleLoading(false);
-      setError("Google sign-in failed. Please try again.");
-    }
-  };
 
   const handleApplePress = async () => {
     setError(null);
@@ -153,26 +98,6 @@ export default function WelcomeScreen() {
           <Text style={styles.authButtonText}>Continue with Phone</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[
-            styles.authButton,
-            styles.googleButton,
-            (!googleEnabled || !request || googleLoading) && styles.disabledButton,
-          ]}
-          onPress={handleGooglePress}
-          disabled={!googleEnabled || !request || googleLoading}
-          activeOpacity={0.85}
-        >
-          {googleLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <GoogleIcon />
-          )}
-          <Text style={styles.authButtonText}>
-            {googleEnabled ? "Continue with Google" : "Google — Not Available"}
-          </Text>
-        </TouchableOpacity>
-
         {Platform.OS === "ios" && (
           <TouchableOpacity
             style={[styles.authButton, styles.appleButton, appleLoading && styles.disabledButton]}
@@ -195,14 +120,6 @@ export default function WelcomeScreen() {
           No real money. Just bragging rights.
         </Text>
       </View>
-    </View>
-  );
-}
-
-function GoogleIcon() {
-  return (
-    <View style={styles.googleIconContainer}>
-      <Text style={styles.googleIconText}>G</Text>
     </View>
   );
 }
@@ -273,9 +190,6 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 20,
   },
-  googleButton: {
-    backgroundColor: "#4285F4",
-  },
   appleButton: {
     backgroundColor: "#FFFFFF",
   },
@@ -296,19 +210,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     marginTop: 4,
-  },
-  googleIconContainer: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  googleIconText: {
-    color: "#4285F4",
-    fontSize: 13,
-    fontFamily: "Inter_700Bold",
   },
   appleIconContainer: {
     width: 20,
