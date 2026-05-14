@@ -91,6 +91,8 @@ async function ensureUniqueUsername(base: string): Promise<string> {
 const DEV_OTP_CODE = "000000";
 const isDev = process.env.NODE_ENV !== "production";
 
+const DEV_PHONES = new Set(["+15550100001", "+15550100002", "+15550100003"]);
+
 router.post("/auth/send-otp", async (req, res): Promise<void> => {
   const { phone } = req.body as { phone?: string };
   if (!phone) {
@@ -98,9 +100,15 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
     return;
   }
 
+  if (isDev && DEV_PHONES.has(phone)) {
+    req.log.info({ phone }, `DEV MODE: OTP bypassed for test number — use code ${DEV_OTP_CODE}`);
+    res.json({ message: "OTP sent (dev mode)" });
+    return;
+  }
+
   if (!twilioConfigured()) {
     if (isDev) {
-      req.log.info({ phone }, `DEV MODE: OTP bypassed — use code ${DEV_OTP_CODE}`);
+      req.log.info({ phone }, `DEV MODE: OTP bypassed (Twilio not configured) — use code ${DEV_OTP_CODE}`);
       res.json({ message: "OTP sent (dev mode)" });
       return;
     }
@@ -130,6 +138,17 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
 
   if (!phone || !code) {
     res.status(400).json({ error: "phone and code are required" });
+    return;
+  }
+
+  if (isDev && DEV_PHONES.has(phone)) {
+    if (code !== DEV_OTP_CODE) {
+      res.status(400).json({ error: "Invalid code. In dev mode use 000000" });
+      return;
+    }
+    const user = await upsertUserByProvider("phone", phone, { phone, username });
+    const token = signToken({ userId: user!.id, username: user!.username });
+    res.json({ token, user });
     return;
   }
 
