@@ -136,7 +136,7 @@ export default function LeaderboardScreen() {
         [
           {
             text: "Share Link",
-            onPress: () => Share.share({ message: `Join my WNBA picks league! Use code ${result.inviteCode} or visit ${inviteUrl}` }),
+            onPress: () => Share.share({ message: `Rep the W — Join a league now! Use code ${result.inviteCode} or visit ${inviteUrl}` }),
           },
           { text: "Done", style: "cancel" },
         ]
@@ -165,7 +165,7 @@ export default function LeaderboardScreen() {
 
   const handleShareLeague = (inviteCode: string) => {
     const inviteUrl = `https://app.wnba-picks.com/join/${inviteCode}`;
-    Share.share({ message: `Join my WNBA picks league! Use code ${inviteCode} or visit ${inviteUrl}` });
+    Share.share({ message: `Rep the W — Join a league now! Use code ${inviteCode} or visit ${inviteUrl}` });
   };
 
   const handleRemoveMember = (leagueId: number, memberId: number, memberName: string, isSelf: boolean) => {
