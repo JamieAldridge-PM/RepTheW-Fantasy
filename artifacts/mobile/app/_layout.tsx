@@ -12,7 +12,7 @@ import {
 import { SansitaSwashed_700Bold } from "@expo-google-fonts/sansita-swashed";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { reloadAppAsync } from "expo";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -55,6 +55,7 @@ export function RootLayoutNav() {
   const { user, isLoading } = useUser();
   const segments = useSegments();
   const router = useRouter();
+  const navigationState = useRootNavigationState();
   const lastDispatchedRoute = useRef<TargetRoute | null>(null);
 
   const targetRoute = getTargetRoute(user, isLoading);
@@ -62,6 +63,7 @@ export function RootLayoutNav() {
     targetRoute !== null && isAlreadyOnTarget(segments, targetRoute);
 
   useEffect(() => {
+    if (!navigationState?.key) return;
     if (targetRoute === null) return;
     if (alreadyOnTarget) {
       lastDispatchedRoute.current = null;
@@ -70,7 +72,7 @@ export function RootLayoutNav() {
     if (lastDispatchedRoute.current === targetRoute) return;
     lastDispatchedRoute.current = targetRoute;
     router.replace(targetRoute as never);
-  }, [targetRoute, alreadyOnTarget]);
+  }, [navigationState?.key, targetRoute, alreadyOnTarget]);
 
   if (isLoading) return null;
   if (targetRoute !== null && !alreadyOnTarget) return null;

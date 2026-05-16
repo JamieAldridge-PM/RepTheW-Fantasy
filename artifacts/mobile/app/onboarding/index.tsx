@@ -1,8 +1,10 @@
 import { Feather } from "@expo/vector-icons";
-import { authWithApple } from "@workspace/api-client-react";
+import { authWithApple, authWithGoogle } from "@workspace/api-client-react";
 import * as AppleAuthentication from "expo-apple-authentication";
+import * as Google from "expo-auth-session/providers/google";
+import * as WebBrowser from "expo-web-browser";
 import { router, type Href } from "expo-router";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -17,12 +19,53 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "@/contexts/UserContext";
 import SplashAnimation from "@/components/SplashAnimation";
 
+WebBrowser.maybeCompleteAuthSession();
+
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const { loginWithToken } = useUser();
   const [appleLoading, setAppleLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+
+  const [, response, promptAsync] = Google.useIdTokenAuthRequest({
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+  });
+
+  const handleGoogleSuccess = useCallback(
+    async (idToken: string) => {
+      setGoogleLoading(true);
+      setError(null);
+      try {
+        const result = await authWithGoogle({ idToken });
+        await loginWithToken(result.token, result.user);
+        if (result.user.favoriteTeam) {
+          router.replace("/(tabs)");
+        } else {
+          router.replace("/onboarding/team" as Href);
+        }
+      } catch {
+        setError("Google sign-in failed. Please try again.");
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [loginWithToken]
+  );
+
+  useEffect(() => {
+    if (response?.type === "success") {
+      const idToken = response.params.id_token;
+      if (idToken) {
+        handleGoogleSuccess(idToken);
+      } else {
+        setError("Google sign-in failed. Please try again.");
+      }
+    } else if (response?.type === "error") {
+      setError("Google sign-in failed. Please try again.");
+    }
+  }, [response, handleGoogleSuccess]);
 
   const handleApplePress = async () => {
     setError(null);
@@ -98,6 +141,29 @@ export default function WelcomeScreen() {
           <Text style={styles.authButtonText}>Continue with Phone</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={[
+            styles.authButton,
+            styles.googleButton,
+            googleLoading && styles.disabledButton,
+          ]}
+          onPress={() => {
+            setError(null);
+            promptAsync();
+          }}
+          disabled={googleLoading}
+          activeOpacity={0.85}
+        >
+          {googleLoading ? (
+            <ActivityIndicator color="#1A1730" size="small" />
+          ) : (
+            <GoogleIcon />
+          )}
+          <Text style={[styles.authButtonText, styles.googleButtonText]}>
+            Continue with Google
+          </Text>
+        </TouchableOpacity>
+
         {Platform.OS === "ios" && (
           <TouchableOpacity
             style={[styles.authButton, styles.appleButton, appleLoading && styles.disabledButton]}
@@ -120,6 +186,14 @@ export default function WelcomeScreen() {
           No real money. Just bragging rights.
         </Text>
       </View>
+    </View>
+  );
+}
+
+function GoogleIcon() {
+  return (
+    <View style={styles.googleIconContainer}>
+      <Text style={styles.googleIconText}>G</Text>
     </View>
   );
 }
@@ -190,6 +264,9 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 20,
   },
+  googleButton: {
+    backgroundColor: "#FFFFFF",
+  },
   appleButton: {
     backgroundColor: "#FFFFFF",
   },
@@ -201,6 +278,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
   },
+  googleButtonText: {
+    color: "#1A1730",
+  },
   appleButtonText: {
     color: "#000000",
   },
@@ -210,6 +290,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     marginTop: 4,
+  },
+  googleIconContainer: {
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#4285F4",
+    borderRadius: 3,
+  },
+  googleIconText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    fontFamily: "Inter_700Bold",
   },
   appleIconContainer: {
     width: 20,
