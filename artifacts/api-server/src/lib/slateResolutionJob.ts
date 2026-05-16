@@ -8,8 +8,9 @@ import {
   leagueStandingsTable,
   leaderboardEntriesTable,
   leagueMembersTable,
+  leagueMatchupSchedulesTable,
 } from "@workspace/db";
-import { eq, and, isNull, inArray, asc } from "drizzle-orm";
+import { eq, and, inArray, asc } from "drizzle-orm";
 import { logger } from "./logger";
 
 function getWeekOf(dateStr: string): string {
@@ -47,12 +48,51 @@ function computeStreak(results: Array<"win" | "loss">): number {
   return last === "win" ? streak : -streak;
 }
 
+// ─── Types for pre-computed write payloads ────────────────────────────────────
+
+interface EntryScoreUpdate {
+  entryId: number;
+  finalScore: string | null;
+}
+
+interface GlobalRankUpdate {
+  entryId: number;
+  userId: number;
+  rank: number;
+  finalScore: string;
+  weekOf: string;
+}
+
+type H2hPayload = {
+  sessionId: number;
+  winnerUserId: number | null;
+  loserUserId: number | null;
+  winnerScore: string | null;
+  loserScore: string | null;
+  isForfeit: boolean;
+} | null; // null = bye session (no row)
+
+interface LeagueStandingRow {
+  leagueId: number;
+  userId: number;
+  wins: number;
+  losses: number;
+  byes: number;
+  forfeitsReceived: number;
+  totalScore: string;
+  currentStreak: number;
+}
+
+// ─── Main export ─────────────────────────────────────────────────────────────
+
 export async function runResolutionJob(slateId: number): Promise<{
   entriesScored: number;
   h2hResultsWritten: number;
   leaguesRebuilt: number;
 }> {
   logger.info({ slateId }, "ResolutionJob: starting");
+
+  // ── Phase 1: Reads (no DB mutations) ─────────────────────────────────────
 
   const slateRows = await db
     .select({ gameDate: slatesTable.gameDate })
@@ -62,7 +102,6 @@ export async function runResolutionJob(slateId: number): Promise<{
   if (slateRows.length === 0) throw new Error(`Slate ${slateId} not found`);
   const weekOf = getWeekOf(slateRows[0].gameDate);
 
-  // Load all sessions for this slate
   const sessions = await db
     .select()
     .from(gameSessionsTable)
@@ -75,44 +114,50 @@ export async function runResolutionJob(slateId: number): Promise<{
 
   const sessionIds = sessions.map((s) => s.id);
 
-  // Load all entries
   const allEntries = await db
     .select()
     .from(gameSessionEntriesTable)
     .where(inArray(gameSessionEntriesTable.sessionId, sessionIds));
 
-  // 1. Score computation — pull finalScore from lineupsTable.totalScore
+  // Lineup score lookup
   const lineupIds = allEntries
     .map((e) => e.lineupId)
     .filter((id): id is number => id != null);
 
   const lineupScoreMap = new Map<number, string>();
+  const lineupSubmittedAtMap = new Map<number, number>(); // for tie-breaking
+
   if (lineupIds.length > 0) {
     const lineupRows = await db
-      .select({ id: lineupsTable.id, totalScore: lineupsTable.totalScore })
+      .select({ id: lineupsTable.id, totalScore: lineupsTable.totalScore, submittedAt: lineupsTable.submittedAt })
       .from(lineupsTable)
       .where(inArray(lineupsTable.id, lineupIds));
     for (const l of lineupRows) {
       if (l.totalScore != null) lineupScoreMap.set(l.id, l.totalScore);
+      if (l.submittedAt != null) lineupSubmittedAtMap.set(l.id, new Date(l.submittedAt).getTime());
     }
   }
 
+  // ── Compute entry score updates ──────────────────────────────────────────
+
+  const entryScoreUpdates: EntryScoreUpdate[] = [];
   let entriesScored = 0;
+
   for (const entry of allEntries) {
     if (entry.isBye) continue;
     const score = entry.lineupId != null ? (lineupScoreMap.get(entry.lineupId) ?? null) : null;
-    await db
-      .update(gameSessionEntriesTable)
-      .set({ finalScore: score })
-      .where(eq(gameSessionEntriesTable.id, entry.id));
+    entryScoreUpdates.push({ entryId: entry.id, finalScore: score });
     if (score != null) entriesScored++;
   }
 
-  // Reload entries with updated scores
-  const scoredEntries = await db
-    .select()
-    .from(gameSessionEntriesTable)
-    .where(inArray(gameSessionEntriesTable.sessionId, sessionIds));
+  // Build a scored-entries view (merging computed finalScores in memory so we
+  // don't need a second round-trip after the update).
+  const scoredEntryMap = new Map(allEntries.map((e) => [e.id, { ...e, finalScore: e.finalScore }]));
+  for (const u of entryScoreUpdates) {
+    const entry = scoredEntryMap.get(u.entryId);
+    if (entry) entry.finalScore = u.finalScore;
+  }
+  const scoredEntries = Array.from(scoredEntryMap.values());
 
   const entriesBySession = new Map<number, typeof scoredEntries>();
   for (const e of scoredEntries) {
@@ -121,7 +166,9 @@ export async function runResolutionJob(slateId: number): Promise<{
     entriesBySession.set(e.sessionId, arr);
   }
 
-  // 2. Global ranking
+  // ── Compute global ranking updates ──────────────────────────────────────
+
+  const globalRankUpdates: GlobalRankUpdate[] = [];
   const globalSession = sessions.find((s) => s.type === "global" && s.pairHash == null);
   if (globalSession) {
     const globalEntries = (entriesBySession.get(globalSession.id) ?? [])
@@ -130,37 +177,15 @@ export async function runResolutionJob(slateId: number): Promise<{
 
     const scores = globalEntries.map((e) => parseFloat(e.finalScore!));
     const ranks = computeDenseRanks(scores);
-    const rankedEntries = globalEntries.map((e, i) => ({ ...e, rank: ranks[i] }));
-
-    for (const entry of rankedEntries) {
-      await db
-        .update(gameSessionEntriesTable)
-        .set({ rank: entry.rank })
-        .where(eq(gameSessionEntriesTable.id, entry.id));
-
-      await db
-        .delete(leaderboardEntriesTable)
-        .where(
-          and(
-            eq(leaderboardEntriesTable.userId, entry.userId),
-            eq(leaderboardEntriesTable.scope, "global"),
-            eq(leaderboardEntriesTable.weekOf, weekOf)
-          )
-        );
-
-      await db.insert(leaderboardEntriesTable).values({
-        userId: entry.userId,
-        leagueId: null,
-        scope: "global",
-        totalScore: entry.finalScore!,
-        rank: entry.rank,
-        weekOf,
-      });
-    }
+    globalEntries.forEach((e, i) => {
+      globalRankUpdates.push({ entryId: e.id, userId: e.userId, rank: ranks[i], finalScore: e.finalScore!, weekOf });
+    });
   }
 
-  // 3. H2H winner determination
+  // ── Compute H2H result payloads ──────────────────────────────────────────
+
   const leagueSessions = sessions.filter((s) => s.type === "league" && s.leagueId != null);
+  const h2hPayloads: H2hPayload[] = [];
   let h2hResultsWritten = 0;
   const affectedLeagueIds = new Set<number>();
 
@@ -169,31 +194,25 @@ export async function runResolutionJob(slateId: number): Promise<{
     affectedLeagueIds.add(session.leagueId);
 
     const sessionEntries = entriesBySession.get(session.id) ?? [];
-
-    // Idempotent: delete and rewrite
-    await db.delete(h2hResultsTable).where(eq(h2hResultsTable.sessionId, session.id));
-
-    // Bye sessions — no h2h result row; standings handles byes separately
     const byeEntry = sessionEntries.find((e) => e.isBye);
-    if (byeEntry) continue;
+
+    if (byeEntry) {
+      h2hPayloads.push(null); // bye — no h2h row
+      continue;
+    }
 
     const playingEntries = sessionEntries.filter((e) => !e.isBye);
-    if (playingEntries.length < 2) continue;
+    if (playingEntries.length < 2) {
+      h2hPayloads.push(null);
+      continue;
+    }
 
     const [entryA, entryB] = playingEntries;
     const scoreA = entryA.finalScore != null ? parseFloat(entryA.finalScore) : null;
     const scoreB = entryB.finalScore != null ? parseFloat(entryB.finalScore) : null;
 
-    // Double no-show
     if (scoreA === null && scoreB === null) {
-      await db.insert(h2hResultsTable).values({
-        sessionId: session.id,
-        winnerUserId: null,
-        loserUserId: null,
-        winnerScore: null,
-        loserScore: null,
-        isForfeit: false,
-      });
+      h2hPayloads.push({ sessionId: session.id, winnerUserId: null, loserUserId: null, winnerScore: null, loserScore: null, isForfeit: false });
       h2hResultsWritten++;
       continue;
     }
@@ -205,73 +224,39 @@ export async function runResolutionJob(slateId: number): Promise<{
     let isForfeit = false;
 
     if (scoreA === null) {
-      winnerId = entryB.userId;
-      loserId = entryA.userId;
-      winnerScore = entryB.finalScore;
-      loserScore = null;
-      isForfeit = true;
+      winnerId = entryB.userId; loserId = entryA.userId;
+      winnerScore = entryB.finalScore; loserScore = null; isForfeit = true;
     } else if (scoreB === null) {
-      winnerId = entryA.userId;
-      loserId = entryB.userId;
-      winnerScore = entryA.finalScore;
-      loserScore = null;
-      isForfeit = true;
+      winnerId = entryA.userId; loserId = entryB.userId;
+      winnerScore = entryA.finalScore; loserScore = null; isForfeit = true;
     } else if (scoreA > scoreB) {
-      winnerId = entryA.userId;
-      loserId = entryB.userId;
-      winnerScore = entryA.finalScore;
-      loserScore = entryB.finalScore;
+      winnerId = entryA.userId; loserId = entryB.userId;
+      winnerScore = entryA.finalScore; loserScore = entryB.finalScore;
     } else if (scoreB > scoreA) {
-      winnerId = entryB.userId;
-      loserId = entryA.userId;
-      winnerScore = entryB.finalScore;
-      loserScore = entryA.finalScore;
+      winnerId = entryB.userId; loserId = entryA.userId;
+      winnerScore = entryB.finalScore; loserScore = entryA.finalScore;
     } else {
-      // Tie — break by submission time (earlier wins)
-      let timeA = Infinity;
-      let timeB = Infinity;
-
-      if (entryA.lineupId) {
-        const [la] = await db
-          .select({ submittedAt: lineupsTable.submittedAt })
-          .from(lineupsTable)
-          .where(eq(lineupsTable.id, entryA.lineupId));
-        if (la?.submittedAt) timeA = new Date(la.submittedAt).getTime();
-      }
-      if (entryB.lineupId) {
-        const [lb] = await db
-          .select({ submittedAt: lineupsTable.submittedAt })
-          .from(lineupsTable)
-          .where(eq(lineupsTable.id, entryB.lineupId));
-        if (lb?.submittedAt) timeB = new Date(lb.submittedAt).getTime();
-      }
+      // Tie — break by submission time (earlier submission wins).
+      // submittedAt is already loaded into lineupSubmittedAtMap above.
+      const timeA = entryA.lineupId != null ? (lineupSubmittedAtMap.get(entryA.lineupId) ?? Infinity) : Infinity;
+      const timeB = entryB.lineupId != null ? (lineupSubmittedAtMap.get(entryB.lineupId) ?? Infinity) : Infinity;
 
       if (timeA <= timeB) {
-        winnerId = entryA.userId;
-        loserId = entryB.userId;
-        winnerScore = entryA.finalScore;
-        loserScore = entryB.finalScore;
+        winnerId = entryA.userId; loserId = entryB.userId;
+        winnerScore = entryA.finalScore; loserScore = entryB.finalScore;
       } else {
-        winnerId = entryB.userId;
-        loserId = entryA.userId;
-        winnerScore = entryB.finalScore;
-        loserScore = entryA.finalScore;
+        winnerId = entryB.userId; loserId = entryA.userId;
+        winnerScore = entryB.finalScore; loserScore = entryA.finalScore;
       }
     }
 
-    await db.insert(h2hResultsTable).values({
-      sessionId: session.id,
-      winnerUserId: winnerId,
-      loserUserId: loserId,
-      winnerScore,
-      loserScore,
-      isForfeit,
-    });
+    h2hPayloads.push({ sessionId: session.id, winnerUserId: winnerId, loserUserId: loserId, winnerScore, loserScore, isForfeit });
     h2hResultsWritten++;
   }
 
-  // 4. Rebuild league standings for all affected leagues
-  let leaguesRebuilt = 0;
+  // ── Compute standings for all affected leagues ───────────────────────────
+
+  const leagueStandingRows = new Map<number, LeagueStandingRow[]>();
 
   for (const leagueId of affectedLeagueIds) {
     const members = await db
@@ -281,64 +266,55 @@ export async function runResolutionJob(slateId: number): Promise<{
 
     const memberIds = members.map((m) => m.userId);
 
-    // All sessions for this league (all time, not just this slate)
     const allLeagueSessions = await db
       .select({ id: gameSessionsTable.id })
       .from(gameSessionsTable)
-      .where(
-        and(
-          eq(gameSessionsTable.leagueId, leagueId),
-          eq(gameSessionsTable.type, "league")
-        )
-      );
+      .where(and(eq(gameSessionsTable.leagueId, leagueId), eq(gameSessionsTable.type, "league")));
 
     const allLeagueSessionIds = allLeagueSessions.map((s) => s.id);
 
-    // All h2h_results for this league ordered by session id (proxy for chronological)
     let allH2h: Array<{
-      id: number;
-      sessionId: number;
-      winnerUserId: number | null;
-      loserUserId: number | null;
-      winnerScore: string | null;
-      loserScore: string | null;
-      isForfeit: boolean;
+      id: number; sessionId: number; winnerUserId: number | null;
+      loserUserId: number | null; winnerScore: string | null; loserScore: string | null; isForfeit: boolean;
     }> = [];
 
     if (allLeagueSessionIds.length > 0) {
-      allH2h = await db
+      const existingH2h = await db
         .select()
         .from(h2hResultsTable)
         .where(inArray(h2hResultsTable.sessionId, allLeagueSessionIds))
         .orderBy(asc(h2hResultsTable.sessionId));
+
+      // Merge: replace existing rows for sessions being rewritten with in-memory values.
+      const sessionIdsBeingRewritten = new Set(leagueSessions.map((s) => s.id));
+      const mergedH2h = existingH2h.filter((r) => !sessionIdsBeingRewritten.has(r.sessionId));
+
+      for (const payload of h2hPayloads) {
+        if (payload === null) continue;
+        if (!allLeagueSessionIds.includes(payload.sessionId)) continue;
+        mergedH2h.push({ id: 0, ...payload });
+      }
+
+      allH2h = mergedH2h.sort((a, b) => a.sessionId - b.sessionId);
     }
 
-    // All bye entries for this league
     let byeEntries: Array<{ userId: number }> = [];
     if (allLeagueSessionIds.length > 0) {
       byeEntries = await db
         .select({ userId: gameSessionEntriesTable.userId })
         .from(gameSessionEntriesTable)
-        .where(
-          and(
-            inArray(gameSessionEntriesTable.sessionId, allLeagueSessionIds),
-            eq(gameSessionEntriesTable.isBye, true)
-          )
-        );
+        .where(and(inArray(gameSessionEntriesTable.sessionId, allLeagueSessionIds), eq(gameSessionEntriesTable.isBye, true)));
     }
 
-    // Accumulate per-user standings
     const standingsMap = new Map<
       number,
       { wins: number; losses: number; byes: number; forfeitsReceived: number; totalScore: number; results: Array<"win" | "loss"> }
     >();
-
     for (const uid of memberIds) {
       standingsMap.set(uid, { wins: 0, losses: 0, byes: 0, forfeitsReceived: 0, totalScore: 0, results: [] });
     }
 
     for (const result of allH2h) {
-      // Double no-show — no record awarded
       if (result.winnerUserId === null && result.loserUserId === null) continue;
 
       if (result.winnerUserId != null) {
@@ -366,30 +342,104 @@ export async function runResolutionJob(slateId: number): Promise<{
       if (s) s.byes++;
     }
 
-    // Delete and rebuild standings
-    await db.delete(leagueStandingsTable).where(eq(leagueStandingsTable.leagueId, leagueId));
-
-    const standingsRows = memberIds.map((uid) => {
-      const s = standingsMap.get(uid) ?? { wins: 0, losses: 0, byes: 0, forfeitsReceived: 0, totalScore: 0, results: [] };
-      return {
-        leagueId,
-        userId: uid,
-        wins: s.wins,
-        losses: s.losses,
-        byes: s.byes,
-        forfeitsReceived: s.forfeitsReceived,
-        totalScore: s.totalScore.toFixed(2),
-        currentStreak: computeStreak(s.results),
-      };
-    });
-
-    if (standingsRows.length > 0) {
-      await db.insert(leagueStandingsTable).values(standingsRows);
-    }
-
-    leaguesRebuilt++;
+    leagueStandingRows.set(
+      leagueId,
+      memberIds.map((uid) => {
+        const s = standingsMap.get(uid) ?? { wins: 0, losses: 0, byes: 0, forfeitsReceived: 0, totalScore: 0, results: [] };
+        return {
+          leagueId,
+          userId: uid,
+          wins: s.wins,
+          losses: s.losses,
+          byes: s.byes,
+          forfeitsReceived: s.forfeitsReceived,
+          totalScore: s.totalScore.toFixed(2),
+          currentStreak: computeStreak(s.results),
+        };
+      })
+    );
   }
 
+  // ── Phase 2: Writes — all inside a single transaction ────────────────────
+
+  await db.transaction(async (tx) => {
+    // 1. Stamp finalScores onto session entries
+    for (const u of entryScoreUpdates) {
+      await tx
+        .update(gameSessionEntriesTable)
+        .set({ finalScore: u.finalScore })
+        .where(eq(gameSessionEntriesTable.id, u.entryId));
+    }
+
+    // 2. Global ranking + leaderboard entries
+    for (const gr of globalRankUpdates) {
+      await tx
+        .update(gameSessionEntriesTable)
+        .set({ rank: gr.rank })
+        .where(eq(gameSessionEntriesTable.id, gr.entryId));
+
+      await tx
+        .delete(leaderboardEntriesTable)
+        .where(
+          and(
+            eq(leaderboardEntriesTable.userId, gr.userId),
+            eq(leaderboardEntriesTable.scope, "global"),
+            eq(leaderboardEntriesTable.weekOf, gr.weekOf)
+          )
+        );
+
+      await tx.insert(leaderboardEntriesTable).values({
+        userId: gr.userId,
+        leagueId: null,
+        scope: "global",
+        totalScore: gr.finalScore,
+        rank: gr.rank,
+        weekOf: gr.weekOf,
+      });
+    }
+
+    // 3. H2H results (delete-then-insert per session, idempotent)
+    for (let i = 0; i < leagueSessions.length; i++) {
+      const session = leagueSessions[i];
+      const payload = h2hPayloads[i];
+
+      await tx.delete(h2hResultsTable).where(eq(h2hResultsTable.sessionId, session.id));
+
+      if (payload !== null) {
+        await tx.insert(h2hResultsTable).values({
+          sessionId: payload.sessionId,
+          winnerUserId: payload.winnerUserId,
+          loserUserId: payload.loserUserId,
+          winnerScore: payload.winnerScore,
+          loserScore: payload.loserScore,
+          isForfeit: payload.isForfeit,
+        });
+      }
+    }
+
+    // 4. Standings rebuild (delete-then-insert per league)
+    for (const [leagueId, rows] of leagueStandingRows) {
+      await tx.delete(leagueStandingsTable).where(eq(leagueStandingsTable.leagueId, leagueId));
+      if (rows.length > 0) {
+        await tx.insert(leagueStandingsTable).values(rows);
+      }
+    }
+
+    // 5. Advance schedule: mark any remaining unplayed rows for this slate as
+    //    isPlayed=true. The lock job should have already set these, but this
+    //    acts as a safety net in case the lock job was interrupted.
+    await tx
+      .update(leagueMatchupSchedulesTable)
+      .set({ isPlayed: true })
+      .where(
+        and(
+          eq(leagueMatchupSchedulesTable.slateId, slateId),
+          eq(leagueMatchupSchedulesTable.isPlayed, false)
+        )
+      );
+  });
+
+  const leaguesRebuilt = leagueStandingRows.size;
   logger.info({ slateId, entriesScored, h2hResultsWritten, leaguesRebuilt }, "ResolutionJob: complete");
   return { entriesScored, h2hResultsWritten, leaguesRebuilt };
 }

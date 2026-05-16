@@ -10,6 +10,7 @@ import {
   BDLAuthError,
 } from "./balldontlie";
 import { upsertStatLines } from "./upsertStatLines";
+import { checkAndResolveCompletedSlates } from "./slateAutoAdvance";
 
 const POLL_INTERVAL_MS = parseInt(process.env.STAT_POLL_INTERVAL_MS ?? "60000", 10);
 const ACTIVE_WINDOW_HOURS = 4;
@@ -109,25 +110,28 @@ export class StatIngestionService {
       .filter((id): id is string => id !== null);
 
     if (activeGames.length === 0) {
-      logger.debug("StatIngestionService: no active games, skipping");
-      return;
-    }
+      logger.debug("StatIngestionService: no active games, skipping box score fetch");
+    } else {
+      logger.info(
+        { gameCount: activeGames.length, gameIds: this.trackedGameIds },
+        "StatIngestionService: polling box scores"
+      );
 
-    logger.info(
-      { gameCount: activeGames.length, gameIds: this.trackedGameIds },
-      "StatIngestionService: polling box scores"
-    );
+      const bdlStatusMap = await this.fetchGameStatuses(this.trackedExternalIds);
 
-    const bdlStatusMap = await this.fetchGameStatuses(this.trackedExternalIds);
-
-    for (const game of activeGames) {
-      if (!game.externalId) continue;
-      try {
-        await this.ingestGame(game.id, game.externalId, bdlStatusMap);
-      } catch (err) {
-        logger.error({ err, gameId: game.id, externalId: game.externalId }, "StatIngestionService: failed to ingest game");
+      for (const game of activeGames) {
+        if (!game.externalId) continue;
+        try {
+          await this.ingestGame(game.id, game.externalId, bdlStatusMap);
+        } catch (err) {
+          logger.error({ err, gameId: game.id, externalId: game.externalId }, "StatIngestionService: failed to ingest game");
+        }
       }
     }
+
+    // After processing game stats, check if any slate's games all reached
+    // "final" status — if so, run the H2H resolution job automatically.
+    await this.checkSlateResolution();
   }
 
   private async fetchGameStatuses(externalIds: string[]): Promise<Map<string, "scheduled" | "live" | "final">> {
@@ -222,6 +226,25 @@ export class StatIngestionService {
         { localGameId, externalId, ...result },
         "StatIngestionService: upserted stat lines"
       );
+    }
+  }
+
+  /**
+   * Called at the end of each poll cycle. Checks if any slate whose games
+   * were being tracked has now reached a fully-final state, and if so
+   * triggers the H2H resolution job automatically.
+   */
+  private async checkSlateResolution(): Promise<void> {
+    try {
+      const resolved = await checkAndResolveCompletedSlates();
+      if (resolved.length > 0) {
+        logger.info(
+          { resolvedSlateIds: resolved },
+          "StatIngestionService: auto-advanced H2H round(s) for completed slate(s)"
+        );
+      }
+    } catch (err) {
+      logger.error({ err }, "StatIngestionService: slate auto-advance check failed");
     }
   }
 }
