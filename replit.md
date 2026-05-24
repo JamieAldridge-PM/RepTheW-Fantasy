@@ -145,3 +145,11 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 Run `pnpm --filter @workspace/scripts run seed` to populate:
 - 144 WNBA players across 12 teams (ATL, CHI, CON, DAL, IND, LV, LA, MIN, NY, PHX, SEA, WAS)
 - Games for today and tomorrow with slates
+
+## Expo / Mobile Workflow Notes
+
+**SDK version**: Expo SDK 55, React Native 0.83.6, `@expo/cli` 55.0.30.
+
+**`--localhost` removed from dev script**: In expo CLI v55, the `--localhost` flag causes Metro to bind to port 8081 (its default) while displaying the configured port in the UI — fooling the Replit health check. The dev script in `artifacts/mobile/package.json` uses `--port $PORT` only. The `REACT_NATIVE_PACKAGER_HOSTNAME=$REPLIT_DEV_DOMAIN` env var already handles hostname advertisement for Expo Go QR code links.
+
+**Nix system deps** (`replit.nix`): `nss` and `glib` are installed to provide `libnspr4.so` and `libglib-2.0.so.0`, which are required by the `@react-native/debugger-shell@0.83.6` binary shipped with React Native 0.83.6. Without these, a non-fatal warning is logged on startup but Metro continues normally. If the warning needs to be silenced fully, the Nix store path containing `libnspr4.so` must be added to `LD_LIBRARY_PATH` in the dev script (see follow-up task #80).
