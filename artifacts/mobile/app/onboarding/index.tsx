@@ -21,22 +21,35 @@ import SplashAnimation from "@/components/SplashAnimation";
 
 WebBrowser.maybeCompleteAuthSession();
 
-export default function WelcomeScreen() {
-  const insets = useSafeAreaInsets();
-  const { loginWithToken } = useUser();
-  const [appleLoading, setAppleLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showSplash, setShowSplash] = useState(true);
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
 
-  const [, response, promptAsync] = Google.useIdTokenAuthRequest({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
-  });
+function platformHasGoogleClientId(): boolean {
+  if (Platform.OS === "ios") return !!GOOGLE_IOS_CLIENT_ID;
+  if (Platform.OS === "android") return !!GOOGLE_ANDROID_CLIENT_ID;
+  return !!GOOGLE_WEB_CLIENT_ID;
+}
 
-  const handleGoogleSuccess = useCallback(
+function getGoogleClientConfig() {
+  if (Platform.OS === "ios") return { iosClientId: GOOGLE_IOS_CLIENT_ID! };
+  if (Platform.OS === "android") return { androidClientId: GOOGLE_ANDROID_CLIENT_ID!, webClientId: GOOGLE_WEB_CLIENT_ID };
+  return { webClientId: GOOGLE_WEB_CLIENT_ID };
+}
+
+interface GoogleAuthButtonProps {
+  onError: (msg: string | null) => void;
+  loginWithToken: ReturnType<typeof useUser>["loginWithToken"];
+}
+
+function GoogleAuthButton({ onError, loginWithToken }: GoogleAuthButtonProps) {
+  const [loading, setLoading] = useState(false);
+  const [, response, promptAsync] = Google.useIdTokenAuthRequest(getGoogleClientConfig());
+
+  const handleSuccess = useCallback(
     async (idToken: string) => {
-      setGoogleLoading(true);
-      setError(null);
+      setLoading(true);
+      onError(null);
       try {
         const result = await authWithGoogle({ idToken });
         await loginWithToken(result.token, result.user);
@@ -46,26 +59,57 @@ export default function WelcomeScreen() {
           router.replace("/onboarding/team" as Href);
         }
       } catch {
-        setError("Google sign-in failed. Please try again.");
+        onError("Google sign-in failed. Please try again.");
       } finally {
-        setGoogleLoading(false);
+        setLoading(false);
       }
     },
-    [loginWithToken]
+    [loginWithToken, onError]
   );
 
   useEffect(() => {
     if (response?.type === "success") {
       const idToken = response.params.id_token;
       if (idToken) {
-        handleGoogleSuccess(idToken);
+        void handleSuccess(idToken);
       } else {
-        setError("Google sign-in failed. Please try again.");
+        onError("Google sign-in failed. Please try again.");
       }
     } else if (response?.type === "error") {
-      setError("Google sign-in failed. Please try again.");
+      onError("Google sign-in failed. Please try again.");
     }
-  }, [response, handleGoogleSuccess]);
+  }, [response, handleSuccess, onError]);
+
+  return (
+    <TouchableOpacity
+      style={[styles.authButton, styles.googleButton, loading && styles.disabledButton]}
+      onPress={() => {
+        onError(null);
+        void promptAsync();
+      }}
+      disabled={loading}
+      activeOpacity={0.85}
+    >
+      {loading ? (
+        <ActivityIndicator color="#1A1730" size="small" />
+      ) : (
+        <GoogleIcon />
+      )}
+      <Text style={[styles.authButtonText, styles.googleButtonText]}>
+        Continue with Google
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+export default function WelcomeScreen() {
+  const insets = useSafeAreaInsets();
+  const { loginWithToken } = useUser();
+  const [appleLoading, setAppleLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showSplash, setShowSplash] = useState(true);
+
+  const showGoogleButton = platformHasGoogleClientId();
 
   const handleApplePress = async () => {
     setError(null);
@@ -141,28 +185,9 @@ export default function WelcomeScreen() {
           <Text style={styles.authButtonText}>Continue with Phone</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[
-            styles.authButton,
-            styles.googleButton,
-            googleLoading && styles.disabledButton,
-          ]}
-          onPress={() => {
-            setError(null);
-            promptAsync();
-          }}
-          disabled={googleLoading}
-          activeOpacity={0.85}
-        >
-          {googleLoading ? (
-            <ActivityIndicator color="#1A1730" size="small" />
-          ) : (
-            <GoogleIcon />
-          )}
-          <Text style={[styles.authButtonText, styles.googleButtonText]}>
-            Continue with Google
-          </Text>
-        </TouchableOpacity>
+        {showGoogleButton && (
+          <GoogleAuthButton onError={setError} loginWithToken={loginWithToken} />
+        )}
 
         {Platform.OS === "ios" && (
           <TouchableOpacity
