@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const STATIC_ROOT = path.resolve(__dirname, "..", "static-build");
+const WEB_BUILD_ROOT = path.join(STATIC_ROOT, "web");
 const TEMPLATE_PATH = path.resolve(__dirname, "templates", "landing-page.html");
 const basePath = (process.env.BASE_PATH || "/").replace(/\/+$/, "");
 
@@ -107,6 +108,43 @@ function serveStaticFile(urlPath, res) {
 const landingPageTemplate = fs.readFileSync(TEMPLATE_PATH, "utf-8");
 const appName = getAppName();
 
+function serveWebBuildFile(pathname, res) {
+  const safePath = path.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "");
+  const filePath = path.join(WEB_BUILD_ROOT, safePath === "/" ? "index.html" : safePath);
+
+  if (!filePath.startsWith(WEB_BUILD_ROOT)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+
+  if (fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory()) {
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    res.writeHead(200, { "content-type": contentType });
+    res.end(fs.readFileSync(filePath));
+    return;
+  }
+
+  // SPA fallback: unknown paths with no extension get index.html
+  const indexPath = path.join(WEB_BUILD_ROOT, "index.html");
+  if (!path.extname(pathname) && fs.existsSync(indexPath)) {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(fs.readFileSync(indexPath));
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not Found");
+}
+
+const webBuildAvailable = fs.existsSync(path.join(WEB_BUILD_ROOT, "index.html"));
+if (webBuildAvailable) {
+  console.log("Web build detected — browser visitors will see the web app");
+} else {
+  console.log("No web build found — browser visitors will see the Expo Go landing page");
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host}`);
   let pathname = url.pathname;
@@ -115,15 +153,22 @@ const server = http.createServer((req, res) => {
     pathname = pathname.slice(basePath.length) || "/";
   }
 
+  // Expo Go OTA: manifest requests from native clients
   if (pathname === "/" || pathname === "/manifest") {
     const platform = req.headers["expo-platform"];
     if (platform === "ios" || platform === "android") {
       return serveManifest(platform, res);
     }
+  }
 
-    if (pathname === "/") {
-      return serveLandingPage(req, res, landingPageTemplate, appName);
-    }
+  // Browser visitors: serve the web build if available
+  if (webBuildAvailable) {
+    return serveWebBuildFile(pathname, res);
+  }
+
+  // Fallback: landing page at root, static OTA files elsewhere
+  if (pathname === "/") {
+    return serveLandingPage(req, res, landingPageTemplate, appName);
   }
 
   serveStaticFile(pathname, res);

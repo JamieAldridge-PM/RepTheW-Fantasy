@@ -505,6 +505,53 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
   console.log("Manifests updated");
 }
 
+async function buildWebExport(domain, expoPublicReplId) {
+  console.log("Building Expo web export...");
+
+  const outputDir = path.join(projectRoot, "static-build", "web");
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const env = {
+    ...process.env,
+    EXPO_PUBLIC_DOMAIN: domain,
+    NODE_ENV: "production",
+  };
+  if (expoPublicReplId) env.EXPO_PUBLIC_REPL_ID = expoPublicReplId;
+
+  await new Promise((resolve, reject) => {
+    const proc = spawn(
+      "pnpm",
+      ["exec", "expo", "export", "--platform", "web", "--output-dir", outputDir],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        cwd: projectRoot,
+        env,
+      },
+    );
+
+    if (proc.stdout) {
+      proc.stdout.on("data", (d) => {
+        const out = d.toString().trim();
+        if (out) console.log(`[web] ${out}`);
+      });
+    }
+    if (proc.stderr) {
+      proc.stderr.on("data", (d) => {
+        const out = d.toString().trim();
+        if (out) console.error(`[web error] ${out}`);
+      });
+    }
+
+    proc.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Web export failed with exit code ${code}`));
+    });
+    proc.on("error", reject);
+  });
+
+  console.log("Web export complete");
+}
+
 async function main() {
   console.log("Building static Expo Go deployment...");
 
@@ -517,6 +564,10 @@ async function main() {
 
   prepareDirectories(timestamp);
   clearMetroCache();
+
+  // Build web export first — runs its own bundler and exits cleanly
+  // before Metro starts, avoiding port 8081 conflicts.
+  await buildWebExport(domain, expoPublicReplId);
 
   await startMetro(domain, expoPublicReplId);
 
