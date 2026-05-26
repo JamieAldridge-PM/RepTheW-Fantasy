@@ -11,6 +11,7 @@ import leaderboardRouter from "./leaderboard";
 import adminRouter from "./admin";
 import liveRouter from "./live";
 import futuresRouter from "./futures";
+import featureFlagsRouter from "./feature-flags";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(leaderboardRouter);
 router.use(adminRouter);
 router.use(liveRouter);
 router.use(futuresRouter);
+router.use(featureFlagsRouter);
 
 export default router;

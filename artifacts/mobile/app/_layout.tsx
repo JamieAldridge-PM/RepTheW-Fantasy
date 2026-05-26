@@ -23,6 +23,7 @@ import { setBaseUrl } from "@workspace/api-client-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ErrorFallback } from "@/components/ErrorFallback";
 import { UserProvider, useUser } from "@/contexts/UserContext";
+import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
 
@@ -121,13 +122,15 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <UserProvider>
-            <GestureHandlerRootView>
-              <KeyboardProvider>
-                <RootLayoutNav />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </UserProvider>
+          <FeatureFlagsProvider>
+            <UserProvider>
+              <GestureHandlerRootView>
+                <KeyboardProvider>
+                  <RootLayoutNav />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </UserProvider>
+          </FeatureFlagsProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

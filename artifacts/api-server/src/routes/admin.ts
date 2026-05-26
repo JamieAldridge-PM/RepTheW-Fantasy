@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { getFlags, setFlags } from "../lib/featureFlags";
 import { db } from "@workspace/db";
 import {
   gamesTable,
@@ -110,6 +111,20 @@ router.post("/admin/finalize-game", requireAdmin, async (req, res): Promise<void
     req.log.error({ err }, "Failed to finalize game");
     res.status(500).json({ error: "Internal server error" });
   }
+});
+
+router.get("/admin/feature-flags", requireAdmin, (req, res): void => {
+  res.json({ flags: getFlags() });
+});
+
+router.patch("/admin/feature-flags", requireAdmin, (req, res): void => {
+  const updates = req.body as Record<string, unknown>;
+  const valid: Record<string, boolean> = {};
+  for (const [key, val] of Object.entries(updates)) {
+    if (typeof val === "boolean") valid[key] = val;
+  }
+  setFlags(valid);
+  res.json({ flags: getFlags() });
 });
 
 router.get("/admin/ingestion-status", requireAdmin, async (req, res): Promise<void> => {

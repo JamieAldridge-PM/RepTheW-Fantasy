@@ -23,6 +23,7 @@ import {
 } from "@workspace/api-client-react";
 import type { FuturesCandidate } from "@workspace/api-client-react";
 import { MiniSparkline } from "@/components/MiniSparkline";
+import { useFeatureFlags } from "@/contexts/FeatureFlagsContext";
 
 function ProbabilityBar({
   probability,
@@ -120,14 +121,13 @@ function LockConfirmModal({
   );
 }
 
-const FUTURES_ENABLED = process.env.EXPO_PUBLIC_FUTURES_ENABLED === "true";
-
 export default function FuturesMarketScreen() {
   const { marketId, marketTitle } = useLocalSearchParams<{ marketId: string; marketTitle: string }>();
   const router = useRouter();
   const colorScheme = useColorScheme();
+  const { flags } = useFeatureFlags();
 
-  if (!FUTURES_ENABLED) {
+  if (!flags.futures_enabled) {
     router.replace("/(tabs)/");
     return null;
   }
