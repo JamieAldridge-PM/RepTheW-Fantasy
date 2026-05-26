@@ -6,6 +6,8 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
 import Colors from "@/constants/colors";
 
+const FUTURES_ENABLED = process.env.EXPO_PUBLIC_FUTURES_ENABLED === "true";
+
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -77,6 +79,17 @@ export default function TabLayout() {
           title: "Profile",
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
+      />
+      <Tabs.Screen
+        name="futures-market"
+        options={
+          FUTURES_ENABLED
+            ? {
+                title: "Futures",
+                tabBarIcon: ({ color }) => <Feather name="trending-up" size={22} color={color} />,
+              }
+            : { href: null }
+        }
       />
     </Tabs>
   );

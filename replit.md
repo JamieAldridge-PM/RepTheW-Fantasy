@@ -146,6 +146,17 @@ Run `pnpm --filter @workspace/scripts run seed` to populate:
 - 144 WNBA players across 12 teams (ATL, CHI, CON, DAL, IND, LV, LA, MIN, NY, PHX, SEA, WAS)
 - Games for today and tomorrow with slates
 
+## Feature Flags
+
+### `EXPO_PUBLIC_FUTURES_ENABLED`
+
+Controls visibility of the Futures tab and route in the mobile app.
+
+- **`false`** (production default) — the Futures tab is hidden from the tab bar; navigating directly to `/futures-market` redirects to the home screen.
+- **`true`** (local dev default) — the Futures tab appears in the tab bar and `/futures-market` works normally.
+
+Set in `artifacts/mobile/.env.local` for local development. For production builds, leave the var unset or set to `false`.
+
 ## Expo / Mobile Workflow Notes
 
 **SDK version**: Expo SDK 55, React Native 0.83.6, `@expo/cli` 55.0.30.

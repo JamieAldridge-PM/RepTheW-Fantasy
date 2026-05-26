@@ -120,10 +120,17 @@ function LockConfirmModal({
   );
 }
 
+const FUTURES_ENABLED = process.env.EXPO_PUBLIC_FUTURES_ENABLED === "true";
+
 export default function FuturesMarketScreen() {
   const { marketId, marketTitle } = useLocalSearchParams<{ marketId: string; marketTitle: string }>();
   const router = useRouter();
   const colorScheme = useColorScheme();
+
+  if (!FUTURES_ENABLED) {
+    router.replace("/(tabs)/");
+    return null;
+  }
   const isDark = colorScheme === "dark";
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
