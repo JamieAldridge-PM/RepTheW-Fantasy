@@ -113,13 +113,46 @@ export async function fetchWnbaGames(gameIds: string[]): Promise<BDLGame[]> {
   return json.data ?? [];
 }
 
+/**
+ * Convert a BDL ISO date string (UTC) to a YYYY-MM-DD date in US Eastern time.
+ *
+ * BDL stores game times in UTC. WNBA evening games (≥ 8 pm ET) cross midnight
+ * UTC, so BDL labels them with the *next* UTC calendar day. This function maps
+ * that UTC timestamp back to the correct ET calendar date so we can match games
+ * to the right slate day.
+ *
+ * Example: "2026-08-13T02:00:00.000Z" (10 pm ET on Aug 12) → "2026-08-12"
+ */
+export function bdlDateToETDate(bdlDateISO: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(bdlDateISO));
+}
+
+/**
+ * Fetch WNBA games for a given US Eastern calendar date.
+ *
+ * BDL filters by UTC date, but WNBA evening games (≥ 8 pm ET, ≥ midnight UTC)
+ * get labeled with the *next* UTC day. To catch them we query BDL for both
+ * `date` and `date + 1 UTC day`, then filter by converting each game's BDL
+ * timestamp back to Eastern time.
+ */
 export async function fetchWnbaGamesByDate(date: string): Promise<BDLGame[]> {
-  const endpoint = `/wnba/v1/games?start_date=${date}&end_date=${date}&per_page=100`;
-  const url = `${WNBA_BASE_URL}/games?start_date=${date}&end_date=${date}&per_page=100`;
+  // Compute the next UTC calendar day so late-night ET games are included.
+  const [y, m, d] = date.split("-").map(Number);
+  const nextDay = new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
+
+  const endpoint = `/wnba/v1/games?start_date=${date}&end_date=${nextDay}&per_page=100`;
+  const url = `${WNBA_BASE_URL}/games?start_date=${date}&end_date=${nextDay}&per_page=100`;
   const response = await fetch(url, { headers: makeHeaders() });
   await checkResponse(response, endpoint);
   const json = (await response.json()) as BDLGamesResponse;
-  return json.data ?? [];
+
+  // Keep only games whose BDL UTC timestamp falls on `date` in ET.
+  return (json.data ?? []).filter((g) => bdlDateToETDate(g.date) === date);
 }
 
 /**

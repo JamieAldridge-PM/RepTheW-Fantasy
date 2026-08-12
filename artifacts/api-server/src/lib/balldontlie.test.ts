@@ -18,6 +18,7 @@ import {
   fetchWnbaBoxScores,
   fetchWnbaGames,
   fetchWnbaGamesByDate,
+  bdlDateToETDate,
   searchWnbaPlayerByName,
   fetchWnbaCareerAverages,
   BDLAuthError,
@@ -274,6 +275,32 @@ describe("fetchWnbaGames", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// bdlDateToETDate — pure function, no mocks needed
+// ---------------------------------------------------------------------------
+
+describe("bdlDateToETDate", () => {
+  it("keeps the same date when the game is at 7 pm ET (11 pm UTC, same UTC day)", () => {
+    // 7 pm EDT = 23:00 UTC — still same calendar day in both UTC and ET
+    expect(bdlDateToETDate("2026-08-12T23:00:00.000Z")).toBe("2026-08-12");
+  });
+
+  it("maps next-UTC-day back to the correct ET date for a 10 pm ET game", () => {
+    // 10 pm EDT on Aug 12 = 02:00 UTC on Aug 13 → BDL labels it 2026-08-13
+    expect(bdlDateToETDate("2026-08-13T02:00:00.000Z")).toBe("2026-08-12");
+  });
+
+  it("maps next-UTC-day back to the correct ET date for an 8 pm ET game", () => {
+    // 8 pm EDT on Aug 12 = 00:00 UTC on Aug 13 → BDL labels it 2026-08-13
+    expect(bdlDateToETDate("2026-08-13T00:00:00.000Z")).toBe("2026-08-12");
+  });
+
+  it("handles EST (UTC-5) correctly in winter", () => {
+    // 10 pm EST on Jan 15 = 03:00 UTC on Jan 16 → should map back to Jan 15
+    expect(bdlDateToETDate("2026-01-16T03:00:00.000Z")).toBe("2026-01-15");
+  });
+});
+
 describe("fetchWnbaGamesByDate", () => {
   beforeEach(() => {
     vi.stubEnv("BALLDONTLIE_API_KEY", FAKE_KEY);
@@ -285,12 +312,47 @@ describe("fetchWnbaGamesByDate", () => {
     vi.unstubAllGlobals();
   });
 
-  it("returns games on success", async () => {
-    const fakeGames = [{ id: 5, status: "final", home_score: 90, away_score: 85 }];
+  it("returns games on success when BDL date falls on the same ET day", async () => {
+    // Game at 7 pm EDT = 23:00 UTC — same ET date as query
+    const fakeGames = [
+      { id: 5, date: "2024-06-15T23:00:00.000Z", status: "final", home_score: 90, away_score: 85 },
+    ];
     vi.mocked(fetch).mockResolvedValueOnce(mockResponse(200, { data: fakeGames }));
     const result = await fetchWnbaGamesByDate("2024-06-15");
     expect(result).toHaveLength(1);
     expect(result[0]!.id).toBe(5);
+  });
+
+  it("includes late-night ET games labeled by BDL with the next UTC day", async () => {
+    // 10 pm EDT on Jun 15 = 02:00 UTC on Jun 16 — BDL returns under start_date=Jun15&end_date=Jun16
+    const fakeGames = [
+      { id: 7, date: "2024-06-16T02:00:00.000Z", status: "pre", home_score: 0, away_score: 0 },
+    ];
+    vi.mocked(fetch).mockResolvedValueOnce(mockResponse(200, { data: fakeGames }));
+    const result = await fetchWnbaGamesByDate("2024-06-15");
+    expect(result).toHaveLength(1);
+    expect(result[0]!.id).toBe(7);
+  });
+
+  it("excludes next-day ET games that BDL also returns in the two-day window", async () => {
+    // BDL returns both Jun 15 ET games and Jun 16 ET games in the two-day window.
+    // Only Jun 15 ET games should survive the filter.
+    const fakeGames = [
+      { id: 10, date: "2024-06-15T23:00:00.000Z", status: "final", home_score: 80, away_score: 70 }, // 7 pm EDT Jun 15 → keep
+      { id: 11, date: "2024-06-16T23:00:00.000Z", status: "pre",   home_score: 0,  away_score: 0  }, // 7 pm EDT Jun 16 → discard
+    ];
+    vi.mocked(fetch).mockResolvedValueOnce(mockResponse(200, { data: fakeGames }));
+    const result = await fetchWnbaGamesByDate("2024-06-15");
+    expect(result).toHaveLength(1);
+    expect(result[0]!.id).toBe(10);
+  });
+
+  it("queries BDL with start_date=date and end_date=next day", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(mockResponse(200, { data: [] }));
+    await fetchWnbaGamesByDate("2024-06-15");
+    const [url] = vi.mocked(fetch).mock.calls[0]!;
+    expect(url as string).toContain("start_date=2024-06-15");
+    expect(url as string).toContain("end_date=2024-06-16");
   });
 
   it("returns empty array when no games on that date", async () => {

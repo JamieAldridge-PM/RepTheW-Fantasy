@@ -1,0 +1,1 @@
+- [BDL UTC date mismatch](bdl-utc-date-mismatch.md) — BDL filters by UTC date; WNBA evening games (≥8 pm ET) are labeled as the next UTC day and are missed if you only query the ET date.
