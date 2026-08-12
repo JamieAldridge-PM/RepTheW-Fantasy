@@ -237,27 +237,18 @@ export async function importGamesForDate(dateStr: string): Promise<ImportResult>
     }
   }
 
-  // Atomically upsert the slate for this date, merging any pre-existing game IDs
-  // (e.g. demo/simulator games) with the ones just imported.
-  // Using INSERT … ON CONFLICT DO UPDATE eliminates the read-then-write race
-  // that would occur when two concurrent imports run for the same date.
+  // Atomically upsert the slate for this date. The import is authoritative:
+  // the game_ids from BDL replace whatever was previously stored. This prevents
+  // stale IDs (e.g. from a prior import with a wrong UTC/ET date mapping) from
+  // persisting on the slate after a re-import corrects them.
+  // INSERT … ON CONFLICT DO UPDATE eliminates the read-then-write race that
+  // would occur when two concurrent imports run for the same date.
   const slateRows = await db
     .insert(slatesTable)
     .values({ gameDate: dateStr, gameIds })
     .onConflictDoUpdate({
       target: slatesTable.gameDate,
-      set: {
-        // Merge existing game_ids with the newly imported ones, deduplicating.
-        // `slates.game_ids` = existing column value; `excluded.game_ids` = proposed value.
-        gameIds: sql`(
-          SELECT coalesce(jsonb_agg(DISTINCT val::int ORDER BY val::int), '[]'::jsonb)
-          FROM (
-            SELECT val FROM jsonb_array_elements_text(slates.game_ids) val
-            UNION
-            SELECT val FROM jsonb_array_elements_text(excluded.game_ids) val
-          ) sub
-        )`,
-      },
+      set: { gameIds: sql`excluded.game_ids` }, // replace, not merge
     })
     .returning({ id: slatesTable.id });
   const slateId = slateRows[0].id;
