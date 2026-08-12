@@ -122,8 +122,25 @@ export async function fetchWnbaGamesByDate(date: string): Promise<BDLGame[]> {
   return json.data ?? [];
 }
 
+/**
+ * BDL status strings fall into three categories:
+ *
+ *  - Scheduled: clock strings like "7:00 pm ET", "7:00 pm EDT", "7:00 pm EST".
+ *    These contain ":" but must be classified as "scheduled", not "live".
+ *    Checked FIRST so the colon test below does not misclassify them.
+ *
+ *  - Final:  "Final", "Final/OT", "post"
+ *
+ *  - Live:   "In Progress", "Halftime", score strings like "Q3 5:32"
+ *            (any remaining status containing ":")
+ */
 export function mapBDLStatusToInternal(bdlStatus: string): "scheduled" | "live" | "final" {
-  const s = bdlStatus.toLowerCase();
+  const s = bdlStatus.toLowerCase().trim();
+
+  // Clock strings: "7:00 pm ET", "7:00 pm EDT", "7:00 pm EST", "12:30 am et", …
+  // Pattern: digit(s) colon digit{2} space am/pm (optional ET/EST/EDT)
+  if (/^\d{1,2}:\d{2}\s+(am|pm)(\s+(et|est|edt))?$/i.test(s)) return "scheduled";
+
   if (s === "final" || s.startsWith("final/") || s === "post") return "final";
   if (s.includes(":") || s === "in progress" || s === "halftime") return "live";
   return "scheduled";

@@ -66,8 +66,27 @@ describe("mapBDLStatusToInternal", () => {
     expect(mapBDLStatusToInternal("post")).toBe("final");
   });
 
-  it('maps time string "7:30 pm et" → "live"', () => {
-    expect(mapBDLStatusToInternal("7:30 pm et")).toBe("live");
+  // BDL scheduled-game statuses are clock strings like "7:30 pm ET".
+  // They contain ":" but must map to "scheduled", not "live".
+
+  it('maps time string "7:30 pm et" → "scheduled" (not "live")', () => {
+    expect(mapBDLStatusToInternal("7:30 pm et")).toBe("scheduled");
+  });
+
+  it('maps "7:00 pm ET" → "scheduled"', () => {
+    expect(mapBDLStatusToInternal("7:00 pm ET")).toBe("scheduled");
+  });
+
+  it('maps "7:00 pm EDT" → "scheduled"', () => {
+    expect(mapBDLStatusToInternal("7:00 pm EDT")).toBe("scheduled");
+  });
+
+  it('maps "7:00 pm EST" → "scheduled"', () => {
+    expect(mapBDLStatusToInternal("7:00 pm EST")).toBe("scheduled");
+  });
+
+  it('maps "12:30 am ET" → "scheduled"', () => {
+    expect(mapBDLStatusToInternal("12:30 am ET")).toBe("scheduled");
   });
 
   it('maps "in progress" → "live"', () => {
@@ -76,6 +95,10 @@ describe("mapBDLStatusToInternal", () => {
 
   it('maps "halftime" → "live"', () => {
     expect(mapBDLStatusToInternal("halftime")).toBe("live");
+  });
+
+  it('maps a live score string "Q3 5:32" → "live" (colon in non-clock context)', () => {
+    expect(mapBDLStatusToInternal("Q3 5:32")).toBe("live");
   });
 
   it('maps unknown string "TBD" → "scheduled"', () => {
