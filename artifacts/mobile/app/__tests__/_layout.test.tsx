@@ -15,6 +15,7 @@ jest.mock("expo-router", () => {
   return {
     useRouter: jest.fn(),
     useSegments: jest.fn(),
+    useRootNavigationState: jest.fn(() => ({ key: "root-navigation" })),
     Stack,
   };
 });

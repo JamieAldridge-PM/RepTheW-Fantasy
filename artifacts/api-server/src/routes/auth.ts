@@ -9,7 +9,6 @@ const router: IRouter = Router();
 const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
 const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
 const TWILIO_VERIFY_SERVICE_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const APPLE_CLIENT_ID = process.env.APPLE_CLIENT_ID;
 const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID;
 const APPLE_KEY_ID = process.env.APPLE_KEY_ID;
@@ -19,8 +18,31 @@ function twilioConfigured(): boolean {
   return !!(TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN && TWILIO_VERIFY_SERVICE_SID);
 }
 
+/**
+ * Return the Google OAuth client IDs whose ID tokens this API can accept.
+ *
+ * Canonical server-only names are preferred. The public variables are
+ * compatible fallbacks for the existing Expo configuration: OAuth client IDs
+ * identify an application and are not credentials. The legacy project secret
+ * keeps existing deployments working while the canonical name is adopted.
+ */
+export function getGoogleAudiences(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  return [
+    env.GOOGLE_CLIENT_ID,
+    env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+    env.builderpmjamie_google_client_id,
+    env.GOOGLE_IOS_CLIENT_ID,
+    env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    env.GOOGLE_ANDROID_CLIENT_ID,
+    env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+  ].filter((value): value is string => Boolean(value?.trim()))
+    .filter((value, index, values) => values.indexOf(value) === index);
+}
+
 function googleConfigured(): boolean {
-  return !!GOOGLE_CLIENT_ID;
+  return getGoogleAudiences().length > 0;
 }
 
 function appleConfigured(): boolean {
@@ -189,8 +211,15 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
 });
 
 router.post("/auth/google", async (req, res): Promise<void> => {
+  const audiences = getGoogleAudiences();
   if (!googleConfigured()) {
-    res.status(503).json({ error: "Google authentication is not configured" });
+    req.log.error(
+      { configuredGoogleAudienceCount: 0 },
+      "Google sign-in is unavailable because no client ID is configured"
+    );
+    res.status(503).json({
+      error: "Google sign-in is not available right now. Try phone or Apple sign-in.",
+    });
     return;
   }
 
@@ -206,10 +235,10 @@ router.post("/auth/google", async (req, res): Promise<void> => {
 
   try {
     const { OAuth2Client } = await import("google-auth-library");
-    const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+    const client = new OAuth2Client();
     const ticket = await client.verifyIdToken({
       idToken,
-      audience: [GOOGLE_CLIENT_ID!],
+      audience: audiences,
     });
     const payload = ticket.getPayload();
     if (!payload || !payload.sub) {
@@ -224,7 +253,13 @@ router.post("/auth/google", async (req, res): Promise<void> => {
     const token = signToken({ userId: user!.id, username: user!.username });
     res.json({ token, user });
   } catch (err) {
-    req.log.error({ err }, "Failed to verify Google token");
+    req.log.error(
+      {
+        err,
+        configuredGoogleAudienceCount: audiences.length,
+      },
+      "Failed to verify Google ID token"
+    );
     res.status(400).json({ error: "Invalid Google token" });
   }
 });

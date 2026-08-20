@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { authWithApple, authWithGoogle } from "@workspace/api-client-react";
+import { ApiError, authWithApple, authWithGoogle } from "@workspace/api-client-react";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
@@ -18,23 +18,24 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useUser } from "@/contexts/UserContext";
 import SplashAnimation from "@/components/SplashAnimation";
+import {
+  getGoogleClientConfig,
+  hasGoogleClientId,
+  type GoogleAuthPlatform,
+} from "@/lib/googleAuth";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
-
-function platformHasGoogleClientId(): boolean {
-  if (Platform.OS === "ios") return !!GOOGLE_IOS_CLIENT_ID;
-  if (Platform.OS === "android") return !!GOOGLE_ANDROID_CLIENT_ID;
-  return !!GOOGLE_WEB_CLIENT_ID;
+function currentGooglePlatform(): GoogleAuthPlatform {
+  return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web";
 }
 
-function getGoogleClientConfig() {
-  if (Platform.OS === "ios") return { iosClientId: GOOGLE_IOS_CLIENT_ID! };
-  if (Platform.OS === "android") return { androidClientId: GOOGLE_ANDROID_CLIENT_ID!, webClientId: GOOGLE_WEB_CLIENT_ID };
-  return { webClientId: GOOGLE_WEB_CLIENT_ID };
+function googleSignInErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 503) {
+    return "Google sign-in is not available right now. Try phone or Apple sign-in.";
+  }
+
+  return "Google sign-in failed. Please try again.";
 }
 
 interface GoogleAuthButtonProps {
@@ -44,7 +45,10 @@ interface GoogleAuthButtonProps {
 
 function GoogleAuthButton({ onError, loginWithToken }: GoogleAuthButtonProps) {
   const [loading, setLoading] = useState(false);
-  const [, response, promptAsync] = Google.useIdTokenAuthRequest(getGoogleClientConfig());
+  const googlePlatform = currentGooglePlatform();
+  const [, response, promptAsync] = Google.useIdTokenAuthRequest(
+    getGoogleClientConfig(googlePlatform)
+  );
 
   const handleSuccess = useCallback(
     async (idToken: string) => {
@@ -58,8 +62,8 @@ function GoogleAuthButton({ onError, loginWithToken }: GoogleAuthButtonProps) {
         } else {
           router.replace("/onboarding/team" as Href);
         }
-      } catch {
-        onError("Google sign-in failed. Please try again.");
+      } catch (error) {
+        onError(googleSignInErrorMessage(error));
       } finally {
         setLoading(false);
       }
@@ -109,7 +113,7 @@ export default function WelcomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
 
-  const showGoogleButton = platformHasGoogleClientId();
+  const showGoogleButton = hasGoogleClientId(currentGooglePlatform());
 
   const handleApplePress = async () => {
     setError(null);
