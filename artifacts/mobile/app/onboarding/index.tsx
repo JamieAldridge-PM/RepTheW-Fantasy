@@ -1,10 +1,8 @@
 import { Feather } from "@expo/vector-icons";
-import { ApiError, authWithApple, authWithGoogle } from "@workspace/api-client-react";
+import { authWithApple } from "@workspace/api-client-react";
 import * as AppleAuthentication from "expo-apple-authentication";
-import * as Google from "expo-auth-session/providers/google";
-import * as WebBrowser from "expo-web-browser";
 import { router, type Href } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -18,93 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useUser } from "@/contexts/UserContext";
 import SplashAnimation from "@/components/SplashAnimation";
-import {
-  getGoogleClientConfig,
-  hasGoogleClientId,
-  type GoogleAuthPlatform,
-} from "@/lib/googleAuth";
-
-WebBrowser.maybeCompleteAuthSession();
-
-function currentGooglePlatform(): GoogleAuthPlatform {
-  return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web";
-}
-
-function googleSignInErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 503) {
-    return "Google sign-in is not available right now. Try phone or Apple sign-in.";
-  }
-
-  return "Google sign-in failed. Please try again.";
-}
-
-interface GoogleAuthButtonProps {
-  onError: (msg: string | null) => void;
-  loginWithToken: ReturnType<typeof useUser>["loginWithToken"];
-}
-
-function GoogleAuthButton({ onError, loginWithToken }: GoogleAuthButtonProps) {
-  const [loading, setLoading] = useState(false);
-  const googlePlatform = currentGooglePlatform();
-  const [, response, promptAsync] = Google.useIdTokenAuthRequest(
-    getGoogleClientConfig(googlePlatform)
-  );
-
-  const handleSuccess = useCallback(
-    async (idToken: string) => {
-      setLoading(true);
-      onError(null);
-      try {
-        const result = await authWithGoogle({ idToken });
-        await loginWithToken(result.token, result.user);
-        if (result.user.favoriteTeam) {
-          router.replace("/(tabs)");
-        } else {
-          router.replace("/onboarding/team" as Href);
-        }
-      } catch (error) {
-        onError(googleSignInErrorMessage(error));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [loginWithToken, onError]
-  );
-
-  useEffect(() => {
-    if (response?.type === "success") {
-      const idToken = response.params.id_token;
-      if (idToken) {
-        void handleSuccess(idToken);
-      } else {
-        onError("Google sign-in failed. Please try again.");
-      }
-    } else if (response?.type === "error") {
-      onError("Google sign-in failed. Please try again.");
-    }
-  }, [response, handleSuccess, onError]);
-
-  return (
-    <TouchableOpacity
-      style={[styles.authButton, styles.googleButton, loading && styles.disabledButton]}
-      onPress={() => {
-        onError(null);
-        void promptAsync();
-      }}
-      disabled={loading}
-      activeOpacity={0.85}
-    >
-      {loading ? (
-        <ActivityIndicator color="#1A1730" size="small" />
-      ) : (
-        <GoogleIcon />
-      )}
-      <Text style={[styles.authButtonText, styles.googleButtonText]}>
-        Continue with Google
-      </Text>
-    </TouchableOpacity>
-  );
-}
 
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
@@ -112,8 +23,6 @@ export default function WelcomeScreen() {
   const [appleLoading, setAppleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
-
-  const showGoogleButton = hasGoogleClientId(currentGooglePlatform());
 
   const handleApplePress = async () => {
     setError(null);
@@ -189,10 +98,6 @@ export default function WelcomeScreen() {
           <Text style={styles.authButtonText}>Continue with Phone</Text>
         </TouchableOpacity>
 
-        {showGoogleButton && (
-          <GoogleAuthButton onError={setError} loginWithToken={loginWithToken} />
-        )}
-
         {Platform.OS === "ios" && (
           <TouchableOpacity
             style={[styles.authButton, styles.appleButton, appleLoading && styles.disabledButton]}
@@ -215,14 +120,6 @@ export default function WelcomeScreen() {
           No real money. Just bragging rights.
         </Text>
       </View>
-    </View>
-  );
-}
-
-function GoogleIcon() {
-  return (
-    <View style={styles.googleIconContainer}>
-      <Text style={styles.googleIconText}>G</Text>
     </View>
   );
 }
@@ -293,9 +190,6 @@ const styles = StyleSheet.create({
     height: 52,
     paddingHorizontal: 20,
   },
-  googleButton: {
-    backgroundColor: "#FFFFFF",
-  },
   appleButton: {
     backgroundColor: "#FFFFFF",
   },
@@ -307,9 +201,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
   },
-  googleButtonText: {
-    color: "#1A1730",
-  },
   appleButtonText: {
     color: "#000000",
   },
@@ -319,20 +210,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     marginTop: 4,
-  },
-  googleIconContainer: {
-    width: 20,
-    height: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#4285F4",
-    borderRadius: 3,
-  },
-  googleIconText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    fontFamily: "Inter_700Bold",
   },
   appleIconContainer: {
     width: 20,
