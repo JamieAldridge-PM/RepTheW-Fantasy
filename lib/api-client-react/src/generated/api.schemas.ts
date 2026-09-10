@@ -54,6 +54,12 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface PhoneAuthResponse {
+  token: string;
+  user: User;
+  needsUsername: boolean;
+}
+
 export interface SendOtpRequest {
   phone: string;
 }

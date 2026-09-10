@@ -76,8 +76,10 @@ export default function PhoneScreen() {
     try {
       await sendOtp({ phone });
       const result = await verifyOtp({ phone, code: "000000" });
-      await loginWithToken(result.token, result.user);
-      if (result.user.favoriteTeam) {
+      await loginWithToken(result.token, result.user, result.needsUsername);
+      if (result.needsUsername) {
+        router.replace("/onboarding/username" as never);
+      } else if (result.user.favoriteTeam) {
         router.replace("/(tabs)");
       } else {
         router.replace("/onboarding/team" as never);

@@ -61,6 +61,7 @@ import type {
   LiveMatchup,
   LiveOpponent,
   MyFuturesPick,
+  PhoneAuthResponse,
   Player,
   ProfileStats,
   RemoveLeagueMemberResponse,
@@ -261,8 +262,8 @@ export const getVerifyOtpUrl = () => {
 export const verifyOtp = async (
   verifyOtpRequest: VerifyOtpRequest,
   options?: RequestInit,
-): Promise<AuthResponse> => {
-  return customFetch<AuthResponse>(getVerifyOtpUrl(), {
+): Promise<PhoneAuthResponse> => {
+  return customFetch<PhoneAuthResponse>(getVerifyOtpUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },

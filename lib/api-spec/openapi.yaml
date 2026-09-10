@@ -93,7 +93,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/PhoneAuthResponse"
         "400":
           description: Invalid code
           content:
@@ -1590,6 +1590,20 @@ components:
       required:
         - token
         - user
+
+    PhoneAuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+        needsUsername:
+          type: boolean
+      required:
+        - token
+        - user
+        - needsUsername
 
     SendOtpRequest:
       type: object

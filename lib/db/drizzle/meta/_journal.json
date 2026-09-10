@@ -43,6 +43,13 @@
       "when": 1747000000000,
       "tag": "0005_league_members_status",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789074000000,
+      "tag": "0006_username_onboarded",
+      "breakpoints": true
     }
   ]
 }

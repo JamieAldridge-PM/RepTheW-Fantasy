@@ -28,6 +28,11 @@ import {
   useUpdateUsername,
 } from "@workspace/api-client-react";
 import { MiniSparkline } from "@/components/MiniSparkline";
+import {
+  isValidUsername,
+  normalizeUsername,
+  USERNAME_ERROR,
+} from "@/lib/username";
 
 function computeStreak(history: Array<{ totalScore: string | null }>): number {
   let streak = 0;
@@ -105,14 +110,14 @@ export default function ProfileScreen() {
   };
 
   const handleUsernameChange = (value: string) => {
-    setUsernameDraft(value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20));
+    setUsernameDraft(normalizeUsername(value));
     setUsernameError(null);
   };
 
   const saveUsername = () => {
     const username = usernameDraft.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-      setUsernameError("Use 3–20 lowercase letters, numbers, or underscores.");
+    if (!isValidUsername(username)) {
+      setUsernameError(USERNAME_ERROR);
       return;
     }
 

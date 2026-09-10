@@ -14,13 +14,14 @@ export interface UserSession {
   username: string;
   favoriteTeam: string | null;
   globalOptIn: boolean;
+  needsUsername: boolean;
   token: string;
 }
 
 interface UserContextValue {
   user: UserSession | null;
   isLoading: boolean;
-  loginWithToken: (token: string, apiUser: User) => Promise<void>;
+  loginWithToken: (token: string, apiUser: User, needsUsername?: boolean) => Promise<void>;
   updateUsername: (username: string) => void;
   updateFavoriteTeam: (team: string) => void;
   updateGlobalOptIn: (optIn: boolean) => void;
@@ -48,12 +49,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const loginWithToken = useCallback(async (token: string, apiUser: User) => {
+  const loginWithToken = useCallback(async (token: string, apiUser: User, needsUsername = false) => {
     const session: UserSession = {
       userId: apiUser.id,
       username: apiUser.username,
       favoriteTeam: apiUser.favoriteTeam ?? null,
       globalOptIn: apiUser.globalOptIn ?? true,
+      needsUsername,
       token,
     };
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session));
@@ -73,7 +75,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const updateUsername = useCallback((username: string) => {
     setUser((prev) => {
       if (!prev) return prev;
-      const updated = { ...prev, username };
+      const updated = { ...prev, username, needsUsername: false };
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
       return updated;
     });

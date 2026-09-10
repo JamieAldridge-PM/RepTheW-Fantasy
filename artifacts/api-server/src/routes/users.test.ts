@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMocks = vi.hoisted(() => ({
   selectWhere: vi.fn(),
+  updateSet: vi.fn(),
   updateReturning: vi.fn(),
 }));
 
@@ -13,13 +14,14 @@ vi.mock("@workspace/db", () => ({
   usersTable: {
     id: "id",
     username: "username",
+    usernameOnboarded: "usernameOnboarded",
   },
   db: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({ where: dbMocks.selectWhere })),
     })),
     update: vi.fn(() => ({
-      set: vi.fn(() => ({
+      set: dbMocks.updateSet.mockImplementation(() => ({
         where: vi.fn(() => ({ returning: dbMocks.updateReturning })),
       })),
     })),
@@ -59,6 +61,10 @@ describe("PATCH /users/me", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.username).toBe("new_name");
+    expect(dbMocks.updateSet).toHaveBeenCalledWith({
+      username: "new_name",
+      usernameOnboarded: true,
+    });
     expect(dbMocks.updateReturning).toHaveBeenCalledOnce();
   });
 

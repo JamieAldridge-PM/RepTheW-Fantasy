@@ -31,7 +31,7 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
-type TargetRoute = "/onboarding" | "/onboarding/team" | "/(tabs)";
+type TargetRoute = "/onboarding" | "/onboarding/username" | "/onboarding/team" | "/(tabs)";
 
 function getTargetRoute(
   user: ReturnType<typeof useUser>["user"],
@@ -39,6 +39,7 @@ function getTargetRoute(
 ): TargetRoute | null {
   if (isLoading) return null;
   if (!user) return "/onboarding";
+  if (user.needsUsername) return "/onboarding/username";
   if (!user.favoriteTeam) return "/onboarding/team";
   return "/(tabs)";
 }
@@ -47,8 +48,14 @@ function isAlreadyOnTarget(segments: string[], target: TargetRoute): boolean {
   if (target === "/(tabs)") return segments[0] === "(tabs)";
   if (target === "/onboarding/team")
     return segments[0] === "onboarding" && segments[1] === "team";
+  if (target === "/onboarding/username")
+    return segments[0] === "onboarding" && segments[1] === "username";
   if (target === "/onboarding")
-    return segments[0] === "onboarding" && segments[1] !== "team";
+    return (
+      segments[0] === "onboarding" &&
+      segments[1] !== "team" &&
+      segments[1] !== "username"
+    );
   return false;
 }
 

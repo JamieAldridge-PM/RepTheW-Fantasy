@@ -174,6 +174,17 @@ export async function runStartupMigrations(): Promise<void> {
        WHERE external_id IS NOT NULL
     `);
 
+    // ------------------------------------------------------------------
+    // Step 6: Persist whether a phone user completed username onboarding.
+    //
+    // Existing accounts default to complete so only phone accounts created
+    // after this feature was introduced are required to choose a username.
+    // ------------------------------------------------------------------
+    await client.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS username_onboarded BOOLEAN NOT NULL DEFAULT TRUE
+    `);
+
     await client.query("COMMIT");
     logger.info("StartupMigrations: all migrations applied successfully");
   } catch (err) {

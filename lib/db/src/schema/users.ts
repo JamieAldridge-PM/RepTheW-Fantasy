@@ -18,6 +18,7 @@ export const usersTable = pgTable(
     favoriteTeam: text("favorite_team"),
     favoriteTeams: jsonb("favorite_teams").$type<string[]>().default([]),
     globalOptIn: boolean("global_opt_in").notNull().default(true),
+    usernameOnboarded: boolean("username_onboarded").notNull().default(true),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [

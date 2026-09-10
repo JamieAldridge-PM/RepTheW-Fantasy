@@ -88,7 +88,7 @@ router.patch("/users/me", requireAuth, async (req, res): Promise<void> => {
 
     const updated = await db
       .update(usersTable)
-      .set({ username })
+      .set({ username, usernameOnboarded: true })
       .where(eq(usersTable.id, req.user!.userId))
       .returning();
 

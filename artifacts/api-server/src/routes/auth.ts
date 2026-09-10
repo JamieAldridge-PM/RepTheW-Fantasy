@@ -89,6 +89,7 @@ async function upsertUserByProvider(
       authProvider: provider,
       authProviderId: provider === "phone" ? null : providerId,
       favoriteTeams: [],
+      usernameOnboarded: provider !== "phone",
     })
     .returning();
 
@@ -170,7 +171,7 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     }
     const user = await upsertUserByProvider("phone", phone, { phone, username });
     const token = signToken({ userId: user!.id, username: user!.username });
-    res.json({ token, user });
+    res.json({ token, user, needsUsername: !user!.usernameOnboarded });
     return;
   }
 
@@ -182,7 +183,7 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
       }
       const user = await upsertUserByProvider("phone", phone, { phone, username });
       const token = signToken({ userId: user!.id, username: user!.username });
-      res.json({ token, user });
+      res.json({ token, user, needsUsername: !user!.usernameOnboarded });
       return;
     }
     res.status(503).json({ error: "Phone authentication is not configured" });
@@ -203,7 +204,7 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
 
     const user = await upsertUserByProvider("phone", phone, { phone, username });
     const token = signToken({ userId: user!.id, username: user!.username });
-    res.json({ token, user });
+    res.json({ token, user, needsUsername: !user!.usernameOnboarded });
   } catch (err) {
     req.log.error({ err }, "Failed to verify OTP");
     res.status(500).json({ error: "Failed to verify OTP" });

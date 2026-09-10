@@ -100,6 +100,7 @@ describe("runStartupMigrations()", () => {
       { rows: [] },              // find-duplicates SELECT → no duplicates
       { rows: [] },              // DROP INDEX IF EXISTS
       { rows: [] },              // CREATE UNIQUE INDEX
+      { rows: [] },              // add username_onboarded
       { rows: [] },              // COMMIT
     ]);
 
@@ -129,6 +130,7 @@ describe("runStartupMigrations()", () => {
       { rows: [{ id: 2 }] },                                              // delete duplicate game
       { rows: [] },                                                        // DROP INDEX IF EXISTS
       { rows: [] },                                                        // CREATE UNIQUE INDEX
+      { rows: [] },                                                        // add username_onboarded
       { rows: [] },                                                        // COMMIT
     ]);
 
@@ -203,6 +205,7 @@ describe("runStartupMigrations()", () => {
       { rows: [{ id: 11 }, { id: 12 }, { id: 21 }] },        // delete duplicate games
       { rows: [] },                                             // DROP INDEX IF EXISTS
       { rows: [] },                                             // CREATE UNIQUE INDEX
+      { rows: [] },                                             // add username_onboarded
       { rows: [] },                                             // COMMIT
     ]);
 
@@ -256,6 +259,7 @@ describe("runStartupMigrations()", () => {
       { rows: [] }, // find-duplicates (none)
       { rows: [] }, // DROP INDEX IF EXISTS
       { rows: [] }, // CREATE UNIQUE INDEX
+      { rows: [] }, // add username_onboarded
       { rows: [] }, // COMMIT
     ]);
 
@@ -267,5 +271,29 @@ describe("runStartupMigrations()", () => {
     expect(allSQL.some((s) => s.includes("DROP INDEX IF EXISTS games_external_id_unique"))).toBe(true);
     expect(allSQL.some((s) => s.includes("CREATE UNIQUE INDEX"))).toBe(true);
     expect(allSQL.some((s) => s.includes("games_external_id_unique"))).toBe(true);
+  });
+
+  it("always adds the durable username-onboarding column idempotently", async () => {
+    setupQuerySequence([
+      { rows: [] }, // BEGIN
+      { rows: [] }, // find-duplicates (none)
+      { rows: [] }, // DROP INDEX IF EXISTS
+      { rows: [] }, // CREATE UNIQUE INDEX
+      { rows: [] }, // add username_onboarded
+      { rows: [] }, // COMMIT
+    ]);
+
+    await runStartupMigrations();
+
+    const allSQL = vi.mocked(mockClient.query).mock.calls.map((args) =>
+      String(args[0])
+    );
+    expect(
+      allSQL.some(
+        (sql) =>
+          sql.includes("ADD COLUMN IF NOT EXISTS username_onboarded") &&
+          sql.includes("BOOLEAN NOT NULL DEFAULT TRUE")
+      )
+    ).toBe(true);
   });
 });

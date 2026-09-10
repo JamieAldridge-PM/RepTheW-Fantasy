@@ -52,8 +52,10 @@ export default function OtpScreen() {
     setLoading(true);
     try {
       const result = await verifyOtp({ phone: phone ?? "", code: codeToVerify });
-      await loginWithToken(result.token, result.user);
-      if (result.user.favoriteTeam) {
+      await loginWithToken(result.token, result.user, result.needsUsername);
+      if (result.needsUsername) {
+        router.replace("/onboarding/username" as never);
+      } else if (result.user.favoriteTeam) {
         router.replace("/(tabs)");
       } else {
         router.replace("/onboarding/team" as never);

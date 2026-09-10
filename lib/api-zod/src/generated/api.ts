@@ -48,6 +48,7 @@ export const VerifyOtpResponse = zod.object({
     globalOptIn: zod.boolean().nullish(),
     createdAt: zod.coerce.date(),
   }),
+  needsUsername: zod.boolean(),
 });
 
 /**

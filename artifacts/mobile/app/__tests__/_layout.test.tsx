@@ -60,6 +60,7 @@ type UserSession = {
   userId: number;
   username: string;
   favoriteTeam: string | null;
+  needsUsername?: boolean;
   token: string;
 };
 
@@ -110,6 +111,22 @@ describe("RootLayoutNav auth-state transitions", () => {
     renderNav();
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/onboarding/team");
+  });
+
+  it("redirects a new phone user to username selection before team selection", () => {
+    setupMocks({
+      user: {
+        userId: 1,
+        username: "155501000011234",
+        favoriteTeam: null,
+        needsUsername: true,
+        token: "tok",
+      },
+      segments: ["onboarding", "team"],
+    });
+    renderNav();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith("/onboarding/username");
   });
 
   it("redirects fully onboarded user in /onboarding to /(tabs)", () => {
