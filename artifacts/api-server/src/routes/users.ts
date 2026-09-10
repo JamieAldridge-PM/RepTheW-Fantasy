@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { requireAuth } from "../lib/auth.js";
 
 const router: IRouter = Router();
@@ -56,6 +56,59 @@ router.get("/users/me", requireAuth, async (req, res): Promise<void> => {
     res.json(users[0]);
   } catch (err) {
     req.log.error({ err }, "Failed to get current user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/users/me", requireAuth, async (req, res): Promise<void> => {
+  const rawUsername = (req.body as { username?: unknown }).username;
+  if (typeof rawUsername !== "string") {
+    res.status(400).json({ error: "username is required" });
+    return;
+  }
+
+  const username = rawUsername.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    res.status(400).json({
+      error: "Username must be 3–20 characters using lowercase letters, numbers, or underscores",
+    });
+    return;
+  }
+
+  try {
+    const existing = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(sql`lower(${usersTable.username}) = ${username}`);
+
+    if (existing.some((candidate) => candidate.id !== req.user!.userId)) {
+      res.status(409).json({ error: "That username is already taken" });
+      return;
+    }
+
+    const updated = await db
+      .update(usersTable)
+      .set({ username })
+      .where(eq(usersTable.id, req.user!.userId))
+      .returning();
+
+    if (updated.length === 0) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    res.json(updated[0]);
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      err.code === "23505"
+    ) {
+      res.status(409).json({ error: "That username is already taken" });
+      return;
+    }
+    req.log.error({ err }, "Failed to update username");
     res.status(500).json({ error: "Internal server error" });
   }
 });

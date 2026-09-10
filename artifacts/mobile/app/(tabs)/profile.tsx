@@ -1,11 +1,14 @@
 import React, { useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   useColorScheme,
@@ -17,10 +20,12 @@ import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useUser } from "@/contexts/UserContext";
 import {
+  ApiError,
   useGetProfileStats,
   useGetLineupHistory,
   useGetMyFuturesPicks,
   useUpdateGlobalOptIn,
+  useUpdateUsername,
 } from "@workspace/api-client-react";
 import { MiniSparkline } from "@/components/MiniSparkline";
 
@@ -48,10 +53,14 @@ export default function ProfileScreen() {
   const colors = isDark ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
   const topPadding = Platform.OS === "web" ? 67 : insets.top;
-  const { user, logout, updateGlobalOptIn } = useUser();
+  const { user, logout, updateGlobalOptIn, updateUsername: updateSessionUsername } = useUser();
 
   const [optInPending, setOptInPending] = useState(false);
+  const [isEditingUsername, setIsEditingUsername] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState("");
+  const [usernameError, setUsernameError] = useState<string | null>(null);
   const { mutate: patchOptIn } = useUpdateGlobalOptIn();
+  const { mutate: patchUsername, isPending: usernamePending } = useUpdateUsername();
 
   const { data: profileStats, isLoading: statsLoading } = useGetProfileStats(
     user?.userId ?? 0,
@@ -79,6 +88,49 @@ export default function ProfileScreen() {
           Alert.alert("Error", "Could not update your global pool setting. Please try again.");
         },
         onSettled: () => setOptInPending(false),
+      }
+    );
+  };
+
+  const openUsernameEditor = () => {
+    setUsernameDraft(user?.username ?? "");
+    setUsernameError(null);
+    setIsEditingUsername(true);
+  };
+
+  const closeUsernameEditor = () => {
+    if (usernamePending) return;
+    setIsEditingUsername(false);
+    setUsernameError(null);
+  };
+
+  const handleUsernameChange = (value: string) => {
+    setUsernameDraft(value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20));
+    setUsernameError(null);
+  };
+
+  const saveUsername = () => {
+    const username = usernameDraft.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      setUsernameError("Use 3–20 lowercase letters, numbers, or underscores.");
+      return;
+    }
+
+    patchUsername(
+      { data: { username } },
+      {
+        onSuccess: (updated) => {
+          updateSessionUsername(updated.username);
+          setIsEditingUsername(false);
+          setUsernameError(null);
+        },
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === 409) {
+            setUsernameError("That username is already taken.");
+          } else {
+            setUsernameError("Could not update your username. Please try again.");
+          }
+        },
       }
     );
   };
@@ -126,7 +178,18 @@ export default function ProfileScreen() {
         <View style={styles.avatarCircle}>
           <Text style={styles.avatarInitial}>{initial}</Text>
         </View>
-        <Text style={styles.profileName}>{user?.username ?? "Fan"}</Text>
+        <View style={styles.profileNameRow}>
+          <Text style={styles.profileName}>{user?.username ?? "Fan"}</Text>
+          <TouchableOpacity
+            style={styles.editUsernameButton}
+            onPress={openUsernameEditor}
+            accessibilityRole="button"
+            accessibilityLabel="Edit username"
+            activeOpacity={0.75}
+          >
+            <Feather name="edit-2" size={15} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
         <Text style={styles.profileSub}>
           {history && history.length > 0
             ? `${history.length} day${history.length !== 1 ? "s" : ""} of picks`
@@ -367,6 +430,94 @@ export default function ProfileScreen() {
         <Feather name="log-out" size={18} color={Colors.primary} />
         <Text style={[styles.settingsText, { color: Colors.primary }]}>Sign Out</Text>
       </TouchableOpacity>
+
+      <Modal
+        visible={isEditingUsername}
+        transparent
+        animationType="fade"
+        onRequestClose={closeUsernameEditor}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={[styles.usernameModal, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleGroup}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Edit username</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                  This is how other players will see you.
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={closeUsernameEditor}
+                disabled={usernamePending}
+                accessibilityRole="button"
+                accessibilityLabel="Close username editor"
+                style={styles.modalClose}
+              >
+                <Feather name="x" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>USERNAME</Text>
+            <TextInput
+              value={usernameDraft}
+              onChangeText={handleUsernameChange}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={20}
+              placeholder="your_username"
+              placeholderTextColor={colors.textSecondary}
+              editable={!usernamePending}
+              selectTextOnFocus
+              style={[
+                styles.usernameInput,
+                {
+                  color: colors.text,
+                  borderColor: usernameError ? Colors.primary : colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+              accessibilityLabel="Username"
+              onSubmitEditing={saveUsername}
+            />
+            <View style={styles.inputMeta}>
+              <Text style={[styles.inputHelp, { color: usernameError ? Colors.primary : colors.textSecondary }]}>
+                {usernameError ?? "Lowercase letters, numbers, and underscores only."}
+              </Text>
+              <Text style={[styles.characterCount, { color: colors.textSecondary }]}>
+                {usernameDraft.length}/20
+              </Text>
+            </View>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton, { borderColor: colors.border }]}
+                onPress={closeUsernameEditor}
+                disabled={usernamePending}
+              >
+                <Text style={[styles.cancelButtonText, { color: colors.text }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modalButton,
+                  styles.saveButton,
+                  (usernamePending || usernameDraft.trim() === user?.username) && styles.modalButtonDisabled,
+                ]}
+                onPress={saveUsername}
+                disabled={usernamePending || usernameDraft.trim() === user?.username}
+              >
+                {usernamePending ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>Save username</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -408,6 +559,19 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 22,
     fontFamily: "PlusJakartaSans_700Bold",
+  },
+  profileNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  editUsernameButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   profileSub: {
     color: "rgba(255,255,255,0.6)",
@@ -554,6 +718,100 @@ const styles = StyleSheet.create({
   settingsSubText: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  usernameModal: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 10,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 8,
+  },
+  modalTitleGroup: {
+    flex: 1,
+    gap: 4,
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontFamily: "PlusJakartaSans_700Bold",
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 18,
+  },
+  modalClose: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inputLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1,
+  },
+  usernameInput: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+  },
+  inputMeta: {
+    flexDirection: "row",
+    gap: 8,
+    minHeight: 34,
+  },
+  inputHelp: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 17,
+  },
+  characterCount: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  modalButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButton: {
+    borderWidth: 1,
+  },
+  saveButton: {
+    backgroundColor: Colors.primary,
+  },
+  modalButtonDisabled: {
+    opacity: 0.45,
+  },
+  cancelButtonText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  saveButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
   },
   futuresList: {
     borderRadius: 16,

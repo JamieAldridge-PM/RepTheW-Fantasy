@@ -76,6 +76,7 @@ import type {
   UpdateSlateRequest,
   UpdateStatsRequest,
   UpdateStatsResponse,
+  UpdateUsernameRequest,
   User,
   VerifyOtpRequest,
 } from "./api.schemas";
@@ -580,6 +581,92 @@ export function useGetCurrentUser<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Update the current user's username
+ */
+export const getUpdateUsernameUrl = () => {
+  return `/api/users/me`;
+};
+
+export const updateUsername = async (
+  updateUsernameRequest: UpdateUsernameRequest,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getUpdateUsernameUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateUsernameRequest),
+  });
+};
+
+export const getUpdateUsernameMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUsername>>,
+    TError,
+    { data: BodyType<UpdateUsernameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateUsername>>,
+  TError,
+  { data: BodyType<UpdateUsernameRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateUsername"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateUsername>>,
+    { data: BodyType<UpdateUsernameRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateUsername(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateUsernameMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateUsername>>
+>;
+export type UpdateUsernameMutationBody = BodyType<UpdateUsernameRequest>;
+export type UpdateUsernameMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update the current user's username
+ */
+export const useUpdateUsername = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUsername>>,
+    TError,
+    { data: BodyType<UpdateUsernameRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateUsername>>,
+  TError,
+  { data: BodyType<UpdateUsernameRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateUsernameMutationOptions(options));
+};
 
 /**
  * @summary Set the current user's favorite team

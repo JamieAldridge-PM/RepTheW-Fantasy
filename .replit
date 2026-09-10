@@ -34,3 +34,7 @@ channel = "stable-25_05"
 "Twilio Recovery" = "RRGU5WCYE5VCB29UXQYKNSD6"
 
 [userenv.development]
+
+[[ports]]
+localPort = 8080
+externalPort = 8080

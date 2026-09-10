@@ -21,6 +21,7 @@ interface UserContextValue {
   user: UserSession | null;
   isLoading: boolean;
   loginWithToken: (token: string, apiUser: User) => Promise<void>;
+  updateUsername: (username: string) => void;
   updateFavoriteTeam: (team: string) => void;
   updateGlobalOptIn: (optIn: boolean) => void;
   logout: () => Promise<void>;
@@ -69,6 +70,15 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const updateUsername = useCallback((username: string) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, username };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+  }, []);
+
   const updateGlobalOptIn = useCallback((optIn: boolean) => {
     setUser((prev) => {
       if (!prev) return prev;
@@ -85,7 +95,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <UserContext.Provider value={{ user, isLoading, loginWithToken, updateFavoriteTeam, updateGlobalOptIn, logout }}>
+    <UserContext.Provider value={{ user, isLoading, loginWithToken, updateUsername, updateFavoriteTeam, updateGlobalOptIn, logout }}>
       {children}
     </UserContext.Provider>
   );

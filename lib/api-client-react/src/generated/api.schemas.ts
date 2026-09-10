@@ -40,6 +40,15 @@ export interface UpdateGlobalOptInRequest {
   optIn: boolean;
 }
 
+export interface UpdateUsernameRequest {
+  /**
+   * @minLength 3
+   * @maxLength 20
+   * @pattern ^[a-z0-9_]+$
+   */
+  username: string;
+}
+
 export interface AuthResponse {
   token: string;
   user: User;

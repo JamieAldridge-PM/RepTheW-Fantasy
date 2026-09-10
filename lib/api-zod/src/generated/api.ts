@@ -119,6 +119,39 @@ export const GetCurrentUserResponse = zod.object({
 });
 
 /**
+ * @summary Update the current user's username
+ */
+export const UpdateUsernameHeader = zod.object({
+  Authorization: zod.string().describe("Bearer <token>"),
+});
+
+export const updateUsernameBodyUsernameMin = 3;
+export const updateUsernameBodyUsernameMax = 20;
+
+export const updateUsernameBodyUsernameRegExp = new RegExp("^[a-z0-9_]+$");
+
+export const UpdateUsernameBody = zod.object({
+  username: zod
+    .string()
+    .min(updateUsernameBodyUsernameMin)
+    .max(updateUsernameBodyUsernameMax)
+    .regex(updateUsernameBodyUsernameRegExp),
+});
+
+export const UpdateUsernameResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  authProvider: zod.enum(["phone", "google", "apple"]).nullish(),
+  authProviderId: zod.string().nullish(),
+  favoriteTeam: zod.string().nullish(),
+  favoriteTeams: zod.array(zod.string()),
+  globalOptIn: zod.boolean().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
  * @summary Set the current user's favorite team
  */
 export const SetFavoriteTeamHeader = zod.object({
